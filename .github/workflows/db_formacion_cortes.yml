@@ -1,0 +1,92 @@
+name: TCF10 · Cortes DB Formación (diario, semanal y 25 · 11:59 p. m.)
+
+on:
+  schedule:
+    - cron: "59 4 * * *"
+  workflow_dispatch:
+    inputs:
+      corte:
+        description: "Fecha del corte (AAAA-MM-DD). Vacío = todos los que falten"
+        required: false
+        default: ""
+      tipo:
+        description: "Periodicidad"
+        type: choice
+        options: [todos, diario, semanal, mensual]
+        default: todos
+      maximo:
+        description: "Tope de copias en esta corrida (cada una ~1 min)"
+        required: false
+        default: "45"
+      forzar:
+        description: "Rehacer aunque ya exista (el anterior va a la papelera)"
+        type: boolean
+        default: false
+      actualizar_vivo:
+        description: "Actualizar también la pestaña viva Seg.Formación"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ops-scripts/actualizar_db_formacion.py
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cortes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt google-auth requests
+
+      - name: Restaurar archivos secretos
+        env:
+          SECRETS_BUNDLE: ${{ secrets.SECRETS_BUNDLE }}
+        run: |
+          if [ -z "$SECRETS_BUNDLE" ]; then echo "::error::SECRETS_BUNDLE no configurado"; exit 1; fi
+          echo "$SECRETS_BUNDLE" | base64 -d > "$RUNNER_TEMP/s.zip"
+          unzip -oq "$RUNNER_TEMP/s.zip" -d .
+          rm -f "$RUNNER_TEMP/s.zip"
+
+      - name: Cortes con bitácora
+        env:
+          CORTES_FECHA: ${{ github.event.inputs.corte }}
+          CORTES_TIPO: ${{ github.event.inputs.tipo || 'todos' }}
+          CORTES_MAX: ${{ github.event.inputs.maximo || '45' }}
+          CORTES_FORZAR: ${{ github.event.inputs.forzar }}
+          DB_FORMACION_CARPETA_CORTES: ${{ vars.DB_FORMACION_CARPETA_CORTES }}
+          OPS_ORIGEN: ${{ github.event_name == 'schedule' && 'cron' || 'manual' }}
+          OPS_ACTOR: ${{ github.event_name == 'schedule' && 'github-cron' || github.actor }}
+          OPS_SHEET_ID: ${{ secrets.OPS_SHEET_ID }}
+          OPS_LOG_SA_JSON: ${{ secrets.OPS_LOG_SA_JSON }}
+          OPS_ALERT_WEBHOOK: ${{ secrets.OPS_ALERT_WEBHOOK }}
+          OPS_ALERT_TOKEN: ${{ secrets.OPS_ALERT_TOKEN }}
+        run: python ops_logger.py --script "scripts/cortes_semanales.py" --cwd root --timeout 100
+
+      - name: ¿Es la corrida del domingo?
+        id: dia
+        if: always()
+        run: echo "domingo=$([ "$(date -u +%u)" = "1" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Actualizar la pestaña viva
+        if: ${{ always() && ((github.event_name == 'schedule' && steps.dia.outputs.domingo == 'true') || github.event.inputs.actualizar_vivo == 'true') }}
+        env:
+          OPS_ORIGEN: ${{ github.event_name == 'schedule' && 'cron' || 'manual' }}
+          OPS_ACTOR: ${{ github.event_name == 'schedule' && 'github-cron' || github.actor }}
+          OPS_SHEET_ID: ${{ secrets.OPS_SHEET_ID }}
+          OPS_LOG_SA_JSON: ${{ secrets.OPS_LOG_SA_JSON }}
+          OPS_ALERT_WEBHOOK: ${{ secrets.OPS_ALERT_WEBHOOK }}
+          OPS_ALERT_TOKEN: ${{ secrets.OPS_ALERT_TOKEN }}
+        run: python ops_logger.py --script "scripts/actualizar_db_formacion.py" --cwd root --timeout 25

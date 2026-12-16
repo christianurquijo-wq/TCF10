@@ -1,0 +1,52 @@
+[theme]
+base = "light"
+primaryColor = "#E55B0E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF6F9"
+textColor = "#141439"
+linkColor = "#2051A0"
+borderColor = "#D3E7EF"
+baseRadius = "0.6rem"
+font = "Barlow Semi Condensed, sans-serif"
+headingFont = "Barlow Semi Condensed, sans-serif"
+chartCategoricalColors = ["#2051A0", "#E55B0E", "#141439", "#05247D", "#EF6F18", "#B7D9E6"]
+
+[[theme.fontFaces]]
+family = "Barlow Semi Condensed"
+url = "app/static/fonts/barlow-semi-condensed-latin-400-normal.woff2"
+weight = 400
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Barlow Semi Condensed"
+url = "app/static/fonts/barlow-semi-condensed-latin-500-normal.woff2"
+weight = 500
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Barlow Semi Condensed"
+url = "app/static/fonts/barlow-semi-condensed-latin-600-normal.woff2"
+weight = 600
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Barlow Semi Condensed"
+url = "app/static/fonts/barlow-semi-condensed-latin-700-normal.woff2"
+weight = 700
+style = "normal"
+
+[theme.sidebar]
+backgroundColor = "#141439"
+secondaryBackgroundColor = "#05247D"
+textColor = "#FFFFFF"
+borderColor = "#2A2A5C"
+
+[server]
+headless = true
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"

@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+import unicodedata
+
+import pandas as pd
+
+from tcf10 import config as C
+
+PESTANA_CONTROL = "Control actualización"
+COLUMNAS = {
+    "documento": "NUMERO_DOCUMENTO",
+    "grupo": "GRUPO DE FORMACIÓN",
+    "inicio": "FECHA_INICIO_FORMACIÓN",
+    "fin": "FECHA_FIN_FORMACIÓN",
+    "sinc": "SÍNCRONO (35%)",
+    "asinc": "ASÍNCRONO (65%)",
+    "pct": "PORCENTAJE_AVANCE_FORMACIÓN",
+}
+ESCRIBE = ["grupo", "inicio", "fin", "sinc", "asinc", "pct"]
+COLUMNAS_ESTADO = {"icp": "ICP", "estado": "ESTADO_ESTUDIANTE"}
+ESTADO_DB = {C.RIESGO_BAJO: "En Riesgo Deserción Bajo", C.RIESGO_ALTO: "En Riesgo Deserción Alto"}
+NO_APLICA = "N.A."
+COLUMNAS_ABANDONO = {
+    "ab_fecha": "FECHA ABANDONO FORMACIÓN",
+    "ab_razon": "RAZÓN DEL ABANDONO",
+    "ab_enlace": "LINK REPOSITORIO EVIDENCIA ABANDONO FORMACIÓN",
+}
+
+
+def _vacio(v) -> bool:
+    if v is None:
+        return True
+    try:
+        return bool(pd.isna(v))
+    except (TypeError, ValueError):
+        return False
+
+
+def _texto(v) -> str:
+    return "" if _vacio(v) else str(v).strip()
+
+
+def _numero(v, dec: int) -> float:
+    return 0 if _vacio(v) else round(float(v), dec)
+
+
+def _json(v):
+    if _vacio(v):
+        return ""
+    if hasattr(v, "item"):
+        v = v.item()
+    return v
+
+
+def _plano(t) -> str:
+    t = "".join(c for c in unicodedata.normalize("NFKD", str(t or "")) if not unicodedata.combining(c))
+    return "".join(t.upper().split())
+
+
+def ids_archivos() -> list[str]:
+    from tcf10 import ajustes
+    return ajustes.lista("DB_FORMACION_IDS", obligatorio=True)
+
+
+def datos_app(hoy: pd.Timestamp | None = None, al_corte: bool = False) -> pd.DataFrame:
+    from tcf10 import data, metrics
+    from tcf10.ui import hoy_real
+    hoy = hoy or hoy_real()
+    benef, avance, cohortes, _ = data.cargar(hoy if al_corte else None)
+    df = metrics.preparar(benef, avance, cohortes, hoy)
+    if "huella" not in df:
+        raise RuntimeError("La app está en modo demostración o sin la base de Formalización: no hay documentos para "
+                           "cruzar. Revisa [tcf10] sheet_id y [gcp_service_account] en los Secrets.")
+    out = pd.DataFrame({
+        "huella": df["huella"],
+        "grupo": df["grupo"].where(df["grupo"].astype(str).ne("Sin dato"), None),
+        "inicio": pd.to_datetime(df.get("fi_grupo"), errors="coerce"),
+        "fin": pd.to_datetime(df.get("ff_grupo"), errors="coerce"),
+        "sinc": df["horas_sinc_val"].astype(float),
+        "asinc": df["horas_asinc_val"].astype(float),
+        "en_sis": df.get("en_sis", pd.Series(True, index=df.index)).astype(bool),
+    })
+    out["pct"] = ((out["sinc"] + out["asinc"]) / C.HORAS_TOTALES).clip(0, 1)
+    out["icp"] = pd.to_numeric(df["icp"], errors="coerce") if "icp" in df else float("nan")
+    out["estado_db"] = df["riesgo"].astype(object) if "riesgo" in df else None
+    from tcf10 import seguimiento
+    seg, aviso = data._seguimiento() if data.modo() == "completo" else (pd.DataFrame(), "")
+    ab = seguimiento.abandonos(seg, hoy if al_corte else None)
+    out = out.dropna(subset=["huella"]).drop_duplicates("huella").set_index("huella")
+    out.attrs["abandonos"] = abandonos_por_huella(ab, df)
+    out.attrs["aviso_abandonos"] = aviso
+    a = out.attrs["abandonos"]
+    out["ab_fecha"] = pd.to_datetime(pd.Series([a.at[h, "ab_fecha"] if h in a.index else pd.NaT for h in out.index],
+                                               index=out.index), errors="coerce")
+    out["ab_razon"] = [a.at[h, "ab_razon"] if h in a.index else None for h in out.index]
+    out["ab_enlaces"] = [a.at[h, "ab_enlaces"] if h in a.index else [] for h in out.index]
+    if al_corte:
+        confirmado = out["ab_fecha"].notna() & out["estado_db"].ne(C.APROBADO)
+        out.loc[confirmado, "estado_db"] = C.ABANDONO
+    return out
+
+
+def abandonos_por_huella(ab: pd.DataFrame, base: pd.DataFrame) -> pd.DataFrame:
+    from tcf10.base_atenea import huella
+    cols = ["ab_fecha", "ab_razon", "ab_enlaces", "id_sis"]
+    if ab is None or ab.empty:
+        return pd.DataFrame(columns=cols).rename_axis("huella")
+    por_id = {}
+    if "id_sis" in base and "huella" in base:
+        por_id = {int(i): h for i, h in zip(pd.to_numeric(base["id_sis"], errors="coerce"), base["huella"])
+                  if pd.notna(i) and int(i) > 0 and isinstance(h, str)}
+    doc = ab["documento"].fillna("").astype(str) if "documento" in ab else pd.Series("", index=ab.index)
+    h_doc = huella(doc.where(doc.str.len() > 0))
+    claves = [hd if isinstance(hd, str) else por_id.get(int(i)) if pd.notna(i) else None
+              for hd, i in zip(h_doc, ab["id_sis"])]
+    out = ab.assign(huella=claves).dropna(subset=["huella"]).drop_duplicates("huella", keep="last")
+    return out.set_index("huella")[cols]
+
+
+def semana_cohorte(inicios: pd.Series, hoy: pd.Timestamp) -> int:
+    s = pd.to_datetime(inicios, errors="coerce").dropna().dt.normalize()
+    if s.empty:
+        return 1
+    inicio = s.mode().iloc[0]
+    dias = (pd.Timestamp(hoy).normalize() - inicio).days
+    return int(min(C.SEMANAS_PLAN, max(1, dias // 7 + 1)))
+
+
+def _fila_titulos(valores: list[list[str]]) -> int:
+    for i, fila in enumerate(valores[:20]):
+        if _plano(COLUMNAS["documento"]) in {_plano(c) for c in fila}:
+            return i
+    raise ValueError("No encontré la fila de títulos (columna NUMERO_DOCUMENTO).")
+
+
+def hoja_seguimiento(libro):
+    ws = next((w for w in libro.worksheets() if _plano(w.title).startswith(_plano("Seg.Formación"))), None)
+    if ws is None:
+        raise ValueError(f"{libro.title}: no tiene una pestaña «Seg.Formación…».")
+    return ws
+
+
+def documentos(ws) -> pd.Series:
+    from tcf10.base_atenea import huella
+    valores = ws.get_all_values()
+    t = _fila_titulos(valores)
+    j = {_plano(c): k for k, c in enumerate(valores[t])}[_plano(COLUMNAS["documento"])]
+    docs = pd.Series([f[j] for f in valores[t + 1:] if j < len(f) and str(f[j]).strip()])
+    return huella(docs).dropna()
+
+
+def actualizar_libro(gc, sheet_id: str, app: pd.DataFrame, hoy: pd.Timestamp, log=print) -> dict:
+    libro = gc.open_by_key(sheet_id)
+    ws = hoja_seguimiento(libro)
+    res = escribir_seguimiento(ws, app, hoy)
+    sin_cruce = res.pop("_sin_cruce")
+    enlazar(ws, res.pop("_enlaces"))
+    _control(libro, sin_cruce, hoy)
+    res = {"archivo": libro.title, **res}
+    log(f"{res['archivo']} · {res['pestana']}: {res['personas']} personas, {res['sin_cruce']} sin cruce, "
+        f"{res['abandonos']} abandonos, semana {res['semana']}")
+    for a in res["avisos"]:
+        log(f"  AVISO {a}")
+    return res
+
+
+def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
+    from gspread.utils import rowcol_to_a1
+    from tcf10.base_atenea import huella
+    valores = ws.get_all_values()
+    t = _fila_titulos(valores)
+    titulos = {_plano(c): j for j, c in enumerate(valores[t])}
+    col = {k: titulos.get(_plano(v)) for k, v in COLUMNAS.items()}
+    faltan = [COLUMNAS[k] for k, j in col.items() if j is None]
+    if faltan:
+        raise ValueError(f"{ws.spreadsheet.title} / {ws.title}: faltan columnas {', '.join(faltan)}.")
+    filas = valores[t + 1:]
+    docs = pd.Series([f[col["documento"]] if col["documento"] < len(f) else "" for f in filas])
+    h = huella(docs)
+    col_ab = {k: next((j for p, j in titulos.items() if p.startswith(_plano(v))), None)
+              for k, v in COLUMNAS_ABANDONO.items()}
+    avisos = []
+    escribe_ab = all(j is not None for j in col_ab.values()) and ("ab_fecha" in app or "abandonos" in app.attrs)
+    if not all(j is not None for j in col_ab.values()):
+        avisos.append("No encontré las columnas de abandono (" + ", ".join(
+            v for k, v in COLUMNAS_ABANDONO.items() if col_ab[k] is None) + "): no se escribieron.")
+    col_est = {k: titulos.get(_plano(v)) for k, v in COLUMNAS_ESTADO.items()}
+    esc = list(ESCRIBE) + ([k for k in COLUMNAS_ESTADO if col_est[k] is not None] if "icp" in app else [])
+    if "icp" in app and any(j is None for j in col_est.values()):
+        avisos.append("No encontré la columna ICP o ESTADO_ESTUDIANTE: no se escribió.")
+    col = {**col, **{k: j for k, j in col_est.items() if j is not None}}
+    from tcf10.seguimiento import _fecha
+    ab_h = app.attrs.get("abandonos")
+    datos_ab, enlaces, n_ab, manuales = [], [], 0, []
+    datos, sin_cruce, inicios, bloque = [], [], [], []
+    for k, (doc, hu) in enumerate(zip(docs, h)):
+        fila_hoja = t + 2 + k
+        actual = filas[k]
+        if not str(doc).strip():
+            bloque.append([_json(actual[col[c]]) if col[c] < len(actual) else "" for c in esc])
+            continue
+        r = app.loc[hu] if isinstance(hu, str) and hu in app.index else None
+        if escribe_ab:
+            fuente = ab_h.loc[hu] if ab_h is not None and isinstance(hu, str) and hu in ab_h.index else \
+                (r if ab_h is None else None)
+            fecha = pd.to_datetime(fuente["ab_fecha"], errors="coerce") if fuente is not None else pd.NaT
+            razon = _texto(fuente["ab_razon"]) if fuente is not None else ""
+            links = [u for u in (fuente["ab_enlaces"] if fuente is not None and isinstance(fuente["ab_enlaces"],
+                                                                                      (list, tuple)) else [])
+                     if isinstance(u, str) and u.strip()]
+            abandono = fuente is not None and (pd.notna(fecha) or bool(razon) or bool(links))
+            previa = _fecha(actual[col_ab["ab_fecha"]] if col_ab["ab_fecha"] < len(actual) else "")
+            if abandono:
+                vals_ab = {"ab_fecha": fecha.strftime("%Y-%m-%d") if pd.notna(fecha) else "",
+                           "ab_razon": razon or NO_APLICA, "ab_enlace": "\n".join(links) or NO_APLICA}
+            elif pd.notna(previa) and previa.normalize() <= pd.Timestamp(hoy).normalize():
+                vals_ab = None
+                manuales.append(str(doc).strip())
+                abandono = True
+            else:
+                vals_ab = {"ab_fecha": NO_APLICA, "ab_razon": NO_APLICA, "ab_enlace": NO_APLICA}
+            n_ab += abandono
+            for c, v in (vals_ab or {}).items():
+                datos_ab.append({"range": rowcol_to_a1(fila_hoja, col_ab[c] + 1), "values": [[_json(v)]]})
+            if links:
+                enlaces.append((fila_hoja, col_ab["ab_enlace"], links))
+        if r is None or not bool(r["en_sis"]):
+            vals = {"grupo": "", "inicio": "", "fin": "", "sinc": 0, "asinc": 0, "pct": 0, "icp": "",
+                    "estado": NO_APLICA}
+            sin_cruce.append([str(doc).strip(), "No está en la base del tablero" if r is None else "Sin usuario en el SIS"])
+        else:
+            if pd.notna(r["inicio"]):
+                inicios.append(r["inicio"])
+            vals = {"grupo": _texto(r["grupo"]),
+                    "inicio": r["inicio"].strftime("%Y-%m-%d") if pd.notna(r["inicio"]) else "",
+                    "fin": r["fin"].strftime("%Y-%m-%d") if pd.notna(r["fin"]) else "",
+                    "sinc": _numero(r["sinc"], 2), "asinc": _numero(r["asinc"], 2), "pct": _numero(r["pct"], 4),
+                    "icp": "" if "icp" not in r or _vacio(r["icp"]) else round(float(r["icp"]), 4),
+                    "estado": ESTADO_DB.get(_texto(r.get("estado_db")), _texto(r.get("estado_db"))) or NO_APLICA}
+            if not vals["grupo"]:
+                sin_cruce.append([str(doc).strip(), "Sin grupo asignado"])
+        if escribe_ab and abandono and vals.get("estado") != C.APROBADO and "estado" in esc:
+            vals["estado"] = C.ABANDONO
+        bloque.append([_json(vals[c]) for c in esc])
+        for c in esc:
+            datos.append({"range": rowcol_to_a1(fila_hoja, col[c] + 1), "values": [[_json(vals[c])]]})
+    semana = semana_cohorte(pd.Series(inicios), hoy)
+    indices = [col[c] for c in esc]
+    if bloque and indices == list(range(indices[0], indices[0] + len(indices))):
+        ws.update(range_name=rowcol_to_a1(t + 2, indices[0] + 1), values=bloque, value_input_option="USER_ENTERED")
+    else:
+        for i in range(0, len(datos), 3000):
+            ws.batch_update(datos[i:i + 3000], value_input_option="USER_ENTERED")
+    for i in range(0, len(datos_ab), 3000):
+        ws.batch_update(datos_ab[i:i + 3000], value_input_option="USER_ENTERED")
+    ws.update(range_name="N3", values=[[semana]], value_input_option="USER_ENTERED")
+    if manuales:
+        avisos.append(f"{len(manuales)} abandono(s) escritos a mano en la DB Formación que no están en el seguimiento "
+                      f"interno (se dejaron): {', '.join(manuales[:10])}{'…' if len(manuales) > 10 else ''}.")
+    return {"pestana": ws.title, "personas": int(sum(1 for d in docs if str(d).strip())),
+            "sin_cruce": len(sin_cruce), "semana": semana, "abandonos": int(n_ab), "avisos": avisos,
+            "_sin_cruce": sin_cruce, "_enlaces": enlaces}
+
+
+def enlazar(ws, enlaces: list[tuple[int, int, list[str]]]) -> None:
+    pedidos = []
+    for fila, col, links in enlaces:
+        texto, runs, pos = "", [], 0
+        for n, u in enumerate(links):
+            if n:
+                runs.append({"startIndex": pos, "format": {}})
+                texto += "\n"
+                pos += 1
+            runs.append({"startIndex": pos, "format": {"link": {"uri": u}}})
+            texto += u
+            pos += len(u)
+        pedidos.append({"updateCells": {
+            "range": {"sheetId": ws.id, "startRowIndex": fila - 1, "endRowIndex": fila,
+                      "startColumnIndex": col, "endColumnIndex": col + 1},
+            "rows": [{"values": [{"userEnteredValue": {"stringValue": texto}, "textFormatRuns": runs}]}],
+            "fields": "userEnteredValue,textFormatRuns"}})
+    for i in range(0, len(pedidos), 500):
+        ws.spreadsheet.batch_update({"requests": pedidos[i:i + 500]})
+
+
+def _control(libro, sin_cruce: list[list[str]], hoy: pd.Timestamp, titulo: str | None = None) -> None:
+    import gspread
+    try:
+        ws = libro.worksheet(PESTANA_CONTROL)
+    except gspread.exceptions.WorksheetNotFound:
+        ws = libro.add_worksheet(PESTANA_CONTROL, rows=max(100, len(sin_cruce) + 5), cols=3)
+    ws.clear()
+    marca = pd.Timestamp.now(tz="America/Bogota").strftime("%Y-%m-%d %H:%M")
+    titulo = titulo or f"Actualizado {marca}"
+    filas = [[f"{titulo} · {len(sin_cruce)} personas sin cruce (grupo y fechas vacíos, 0 h)", "", ""],
+             ["NUMERO_DOCUMENTO", "Motivo", ""]] + [r + [""] for r in sin_cruce]
+    ws.update(range_name="A1", values=filas, value_input_option="RAW")
+
+
+def actualizar_todo(hoy: pd.Timestamp | None = None, log=print) -> list[dict]:
+    import gspread
+    from tcf10 import data
+    from tcf10.ui import hoy_real
+    hoy = hoy or hoy_real()
+    app = datos_app(hoy)
+    gc = gspread.authorize(data._credenciales(["https://www.googleapis.com/auth/spreadsheets"]))
+    resultados = []
+    for sid in ids_archivos():
+        try:
+            resultados.append(actualizar_libro(gc, sid, app, hoy, log))
+        except Exception as e:
+            msg = f"{type(e).__name__}: {str(e)[:300]}"
+            if "403" in msg or "PERMISSION" in msg.upper():
+                msg += " · Comparte el archivo como Editor con la cuenta de servicio de la app."
+            log(f"ERROR {sid}: {msg}")
+            resultados.append({"archivo": sid, "error": msg})
+    return resultados

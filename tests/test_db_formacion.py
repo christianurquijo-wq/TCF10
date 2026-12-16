@@ -1,0 +1,184 @@
+import pandas as pd
+
+from tcf10 import db_formacion as D
+from tcf10.base_atenea import huella
+
+
+class Hoja:
+    title = "Seg.Formación TCF10 C2"
+
+    def __init__(self):
+        enc = ["No.", "ID_PERSONA", "NUMERO_DOCUMENTO", "CONVOCATORIA", "OPERADOR_FORMACIÓN", "COHORTE",
+               "PRIMER_NOMBRE", "SEGUNDO_NOMBRE", "PRIMER_APELLIDO", "SEGUNDO_APELLIDO", "ID_CURSO\n(CURSO DEFINITIVO)",
+               "NOMBRE_CURSO\n(CURSO DEFINITIVO)", "NIVEL CURSO\n(CURSO DEFINITIVO)", "GRUPO DE FORMACIÓN",
+               "FECHA_INICIO_FORMACIÓN", "FECHA_FIN_FORMACIÓN", "SÍNCRONO\n(35%)", "ASÍNCRONO\n(65%)",
+               "PORCENTAJE_AVANCE_FORMACIÓN", "ICP", "ESTADO_ESTUDIANTE"]
+        vacia = [""] * len(enc)
+        self.valores = [list(vacia) for _ in range(6)] + [enc]
+        for i, doc in enumerate(["1000000003", "1000000004", "999"]):
+            f = list(vacia); f[0] = str(i + 1); f[2] = doc; f[18] = "0"; f[19] = "=S8/..."
+            self.valores.append(f)
+        self.escrito = {}
+
+    def get_all_values(self):
+        return [list(f) for f in self.valores]
+
+    def update(self, range_name, values, value_input_option=None):
+        self.escrito[range_name] = values
+
+
+class Libro:
+    title = "02. DB Formación TCF10 - Cohorte2"
+
+    def __init__(self):
+        self.ws = Hoja()
+        self.control = None
+
+    def worksheets(self):
+        return [self.ws]
+
+    def worksheet(self, nombre):
+        import gspread
+        raise gspread.exceptions.WorksheetNotFound(nombre)
+
+    def add_worksheet(self, nombre, rows, cols):
+        libro = self
+
+        class Control:
+            def clear(self):
+                pass
+
+            def update(self, range_name, values, value_input_option=None):
+                libro.control = values
+        return Control()
+
+
+def test_actualiza_columnas_n_a_s_y_semana():
+    libro = Libro()
+    gc = type("GC", (), {"open_by_key": lambda self, _id: libro})()
+    app = pd.DataFrame({
+        "huella": huella(pd.Series(["1000000003", "1000000004"])),
+        "grupo": ["M0136", None], "inicio": [pd.Timestamp("2026-11-10"), pd.NaT],
+        "fin": [pd.Timestamp("2026-12-29"), pd.NaT], "sinc": [12.0, 0.0], "asinc": [33.0, 0.0],
+        "en_sis": [True, False]}).set_index("huella")
+    app["pct"] = (app["sinc"] + app["asinc"]) / 90
+    r = D.actualizar_libro(gc, "x", app, pd.Timestamp("2026-11-25"), log=lambda *_: None)
+    bloque = libro.ws.escrito["N8"]
+    assert bloque[0] == ["M0136", "2026-11-10", "2026-12-29", 12.0, 33.0, 0.5]
+    assert bloque[1] == ["", "", "", 0, 0, 0]
+    assert bloque[2] == ["", "", "", 0, 0, 0]
+    assert libro.ws.escrito["N3"] == [[3]]
+    assert r["sin_cruce"] == 2 and len(libro.control) == 4
+    assert "ICP" not in str(libro.ws.escrito)
+
+
+class HojaAbandono(Hoja):
+    id = 99
+
+    def __init__(self):
+        super().__init__()
+        extra = ["FECHA ABANDONO FORMACIÓN\n(CUANDO APLIQUE)", "RAZÓN DEL ABANDONO (CUANDO APLIQUE)",
+                 "LINK REPOSITORIO EVIDENCIA ABANDONO FORMACIÓN\n(CUANDO APLIQUE)"]
+        self.valores = [f + (extra if i == 6 else ["", "", ""]) for i, f in enumerate(self.valores)]
+        self.lotes, self.pedidos = [], []
+        hoja = self
+        self.spreadsheet = type("S", (), {"title": "x", "batch_update": lambda s, body: hoja.pedidos.extend(
+            body["requests"])})()
+
+    def batch_update(self, datos, value_input_option=None):
+        self.lotes += datos
+
+
+def _app_abandono():
+    app = pd.DataFrame({
+        "huella": huella(pd.Series(["1000000003", "1000000004"])),
+        "grupo": ["M0136", "M0137"], "inicio": [pd.Timestamp("2026-11-10")] * 2,
+        "fin": [pd.Timestamp("2026-12-29")] * 2, "sinc": [12.0, 4.0], "asinc": [33.0, 2.0],
+        "en_sis": [True, True], "ab_fecha": [pd.NaT, pd.Timestamp("2026-12-02")],
+        "ab_razon": [None, "Consiguió empleo"],
+        "ab_enlaces": [[], ["https://drive.google.com/a", "https://drive.google.com/b"]]}).set_index("huella")
+    app["pct"] = (app["sinc"] + app["asinc"]) / 90
+    return app
+
+
+def test_escribe_abandono_en_v_w_x_con_enlaces():
+    ws = HojaAbandono()
+    r = D.escribir_seguimiento(ws, _app_abandono(), pd.Timestamp("2026-12-14"))
+    escrito = {d["range"]: d["values"][0][0] for d in ws.lotes}
+    assert escrito["V9"] == "2026-12-02" and escrito["W9"] == "Consiguió empleo"
+    assert escrito["X9"] == "https://drive.google.com/a\nhttps://drive.google.com/b"
+    assert escrito["V8"] == "N.A." and escrito["W8"] == "N.A." and escrito["X8"] == "N.A."
+    assert escrito["V10"] == "N.A."
+    assert r["abandonos"] == 1 and r["avisos"] == []
+    assert r["_enlaces"] == [(9, 23, ["https://drive.google.com/a", "https://drive.google.com/b"])]
+    D.enlazar(ws, r["_enlaces"])
+    celda = ws.pedidos[0]["updateCells"]
+    assert celda["range"]["startRowIndex"] == 8 and celda["range"]["startColumnIndex"] == 23
+    runs = celda["rows"][0]["values"][0]["textFormatRuns"]
+    assert runs[0]["format"]["link"]["uri"].endswith("/a") and runs[2]["startIndex"] == len("https://drive.google.com/a") + 1
+
+
+def test_sin_columnas_de_abandono_avisa_y_sigue():
+    r = D.escribir_seguimiento(Hoja(), _app_abandono(), pd.Timestamp("2026-12-14"))
+    assert r["abandonos"] == 0 and "columnas de abandono" in r["avisos"][0]
+
+
+def test_nunca_envia_nan_a_sheets():
+    import json
+    import numpy as np
+    app = _app_abandono()
+    app["grupo"] = [np.nan, "M0137"]
+    app["ab_razon"] = [np.nan, np.nan]
+    app["ab_enlaces"] = [np.nan, ["https://drive.google.com/a"]]
+    app["sinc"] = [np.nan, 4.0]
+    ws = HojaAbandono()
+    D.escribir_seguimiento(ws, app, pd.Timestamp("2026-12-14"))
+    json.dumps([ws.escrito, ws.lotes], allow_nan=False, default=str)
+    escrito = {d["range"]: d["values"][0][0] for d in ws.lotes}
+    assert escrito["W8"] == "N.A." and escrito["W9"] == "N.A." and escrito["X9"] == "https://drive.google.com/a"
+
+
+def test_corte_no_muestra_retiros_posteriores_y_escribe_icp_y_estado():
+    ws = HojaAbandono()
+    ws.valores[7][21:24] = ["24/11/2026", "retiro voluntario", "N.A."]
+    ws.valores[8][21:24] = ["20/11/2026", "salud", "N.A."]
+    app = _app_abandono()
+    app["ab_fecha"], app["ab_razon"], app["ab_enlaces"] = [pd.NaT, pd.NaT], [None, None], [[], []]
+    app["icp"] = [0.8123, 0.05]
+    app["estado_db"] = ["En Formación", "Riesgo Deserción Alto"]
+    assert D.ESTADO_DB["Riesgo Deserción Alto"] == "En Riesgo Deserción Alto"
+    r = D.escribir_seguimiento(ws, app, pd.Timestamp("2026-11-22"))
+    escrito = {d["range"]: d["values"][0][0] for d in ws.lotes}
+    assert escrito["V8"] == "N.A." and escrito["W8"] == "N.A."
+    assert "V9" not in escrito
+    assert r["abandonos"] == 1 and "no están en el seguimiento" in r["avisos"][0]
+    bloque = ws.escrito["N8"]
+    assert bloque[0][-2:] == [0.8123, "En Formación"]
+    assert bloque[1][-2:] == [0.05, "Abandono de Formación"]
+    assert bloque[2][-2:] == ["", "N.A."]
+
+
+def test_abandono_del_10_nov_sale_en_todos_los_cortes_desde_esa_fecha():
+    from tcf10 import seguimiento as S
+    enc = ["#", "Mes", "ID SIS", "Numero de documento", "Estado", "Motivo desercion", "Fecha deserción",
+           "Coherencia del motivo"]
+    valores = [[""] * 8, [""] * 8, enc,
+               ["", "", "", "1000000003", "Abandono", "Sin tiempo", "46336", "https://drive.google.com/e1"],
+               ["", "", "555", "1000000004", "Retiro", "Salud", "martes, 10 de noviembre de 2026", ""]]
+    seg = S.leer(valores)
+    assert list(seg["seg_fecha"]) == [pd.Timestamp("2026-11-10")] * 2
+    base = pd.DataFrame({"id_sis": [555], "huella": huella(pd.Series(["1000000004"]))})
+    for dia, esperado in [("2026-11-09", 0), ("2026-11-10", 2), ("2026-11-22", 2), ("2026-12-25", 2)]:
+        ab = D.abandonos_por_huella(S.abandonos(seg, pd.Timestamp(dia)), base)
+        app = pd.DataFrame(columns=["grupo", "inicio", "fin", "sinc", "asinc", "pct", "en_sis"])
+        app.attrs["abandonos"] = ab
+        ws = HojaAbandono()
+        r = D.escribir_seguimiento(ws, app, pd.Timestamp(dia))
+        escrito = {d["range"]: d["values"][0][0] for d in ws.lotes}
+        assert r["abandonos"] == esperado, dia
+        if esperado:
+            assert escrito["V8"] == "2026-11-10" and escrito["W8"] == "Sin tiempo"
+            assert escrito["V9"] == "2026-11-10" and escrito["W9"] == "Salud"
+            assert r["_enlaces"] == [(8, 23, ["https://drive.google.com/e1"])]
+        else:
+            assert escrito["V8"] == "N.A." and escrito["V9"] == "N.A."
