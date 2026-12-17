@@ -194,7 +194,7 @@ def test_soporte_del_icp_va_en_control_icp_y_no_en_seg_formacion():
             self.valores[6] = self.valores[6] + ["ICP · SEMANA DEL PLAN"]
             for f in self.valores[7:]:
                 f.append("")
-            self.valores[7][19] = "0.5"
+            self.valores[7][19] = "50,00%"
             self.borradas = []
 
         def delete_columns(self, j):
@@ -254,3 +254,9 @@ def test_cortes_para_atenea_aprobado_al_cierre_de_la_semana_8():
     ws = HojaOp()
     D.escribir_seguimiento(ws, app, pd.Timestamp("2026-12-20"))
     assert ws.escrito["N8"][0][-1] == C.APROBADO and "V7" not in ws.escrito
+
+
+def test_icp_de_la_hoja_con_formato():
+    assert D._icp_hoja("104,02%") == 1.0402 and D._icp_hoja("1,0402") == 1.0402 and D._icp_hoja("1.5") == 1.5
+    assert D._icp_hoja("1.234,5%") == 12.345 and D._icp_hoja("#N/A") is None and D._icp_hoja("") is None
+    assert D._icp_hoja("=S8/2") is None and D._icp_hoja("N.A.") is None

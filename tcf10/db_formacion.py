@@ -49,6 +49,23 @@ def _numero(v, dec: int) -> float:
     return 0 if _vacio(v) else round(float(v), dec)
 
 
+def _icp_hoja(v) -> float | None:
+    t = str(v if v is not None else "").strip().replace("\u00a0", "").replace(" ", "")
+    if not t or t.startswith(("#", "=")):
+        return None
+    pct = t.endswith("%")
+    t = t.rstrip("%")
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    else:
+        t = t.replace(",", ".")
+    try:
+        x = float(t)
+    except ValueError:
+        return None
+    return round(x / 100 if pct else x, 4)
+
+
 def _json(v):
     if _vacio(v):
         return ""
@@ -280,8 +297,7 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
             soporte[-1]["icp_nuevo"] = vals.get("icp", "")
             soporte[-1]["estado"] = vals.get("estado", "")
         if "icp" in esc:
-            previo_k = _numero(icp_previo[k], 4) if not _vacio(icp_previo[k]) and not str(icp_previo[k]).startswith(
-                ("#", "=")) else None
+            previo_k = _icp_hoja(icp_previo[k])
             nuevo_k = vals.get("icp")
             nuevo_k = None if nuevo_k in ("", None) else float(nuevo_k)
             if (previo_k is None) != (nuevo_k is None) or (previo_k is not None and abs(nuevo_k - previo_k) >= 0.005):
