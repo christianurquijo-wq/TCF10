@@ -87,7 +87,20 @@ h2, h3 {font-weight: 600;}
 CSS_INTERNA = """
 <style>
 [data-testid="stAppViewContainer"] {background: linear-gradient(180deg, #E6EFF6 0, #F4F8FB 260px, #F7FAFC 100%);}
-[data-testid="stHeader"] {background: transparent;}
+/* barra superior fija (menús «Seguimiento» y «Reportes del contrato»): opaca, con la marca y sombra al hacer scroll */
+[data-testid="stHeader"] {background: linear-gradient(100deg, #141439 0%, #05247D 70%, #2051A0 100%);
+  box-shadow: 0 4px 14px rgba(20,20,57,.28); border-bottom: 3px solid #E55B0E; height: 3.6rem;}
+[data-testid="stHeader"] [data-testid="stToolbar"] {height: 100%; align-items: center;}
+[data-testid="stTopNavSection"] {background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.22);
+  border-radius: 999px; padding: 6px 16px; margin: 0 4px; transition: background .15s ease, border-color .15s ease;}
+[data-testid="stTopNavSection"]:hover, [data-testid="stTopNavSection"][aria-expanded="true"] {
+  background: #E55B0E; border-color: #E55B0E;}
+[data-testid="stTopNavSection"] p, [data-testid="stTopNavSection"] svg, [data-testid="stTopNav"] a p {
+  color: #FFFFFF !important; fill: #FFFFFF; font-weight: 600 !important;}
+[data-testid="stToolbarActions"] button, [data-testid="stToolbarActions"] a, [data-testid="stMainMenuButton"] {
+  color: #FFFFFF !important;}
+[data-testid="stToolbarActions"] svg, [data-testid="stMainMenuButton"] svg {fill: #FFFFFF; color: #FFFFFF;}
+[data-testid="stToolbarActions"] span, [data-testid="stToolbarActions"] p {color: #FFFFFF !important;}
 .block-container {padding-top: 1.2rem;}
 /* encabezado de la página */
 .cabecera.compacta {background: linear-gradient(120deg, #141439 0%, #05247D 62%, #2051A0 100%); border: 0;
