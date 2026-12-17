@@ -15,6 +15,13 @@ COLS_MENSAJES = ["id", "fecha", "tipo", "sentido_dato", "respuesta_twilio", "twi
 DEL_PARTICIPANTE, DEL_EQUIPO, PLANTILLA = "Del participante", "Respuesta del equipo", "Plantilla automática"
 NOTA = "Nota del sistema"
 
+C_PARTICIPANTE, C_RESPUESTA, C_ENVIO, C_REBOTE = ("Correo del participante", "Respuesta por correo",
+                                                  "Envío por correo", "Correo rebotado")
+COLS_CORREOS = ["id_sis", "fecha", "clase", "asunto", "quien", "message_id"]
+_ENC_CORREOS = {"fecha": "Fecha", "id": "ID Gmail", "message_id": "Message-ID", "tipo": "Tipo", "de": "De (correo)",
+                "para": "Para", "cc": "CC", "cco": "CCO", "asunto": "Asunto", "responde_a": "Responde a (Message-ID)",
+                "rebote_dest": "Rebote: destinatario", "rebote_tipo": "Rebote: tipo"}
+
 
 def tel10(v) -> str:
     d = re.sub(r"\D", "", str(v or ""))
@@ -53,6 +60,79 @@ def asociar_llamadas(ll: pd.DataFrame, personas: pd.DataFrame) -> pd.DataFrame:
         out.loc[falta, "id_sis"] = pd.to_numeric(serie[falta], errors="coerce").astype("Int64")
         out.loc[falta, "asociada_por"] = nombre
     return out
+
+
+def correo_llave(v) -> str:
+    v = str(v or "").strip().lower()
+    if "@" not in v:
+        return ""
+    usuario, dominio = v.rsplit("@", 1)
+    if dominio in ("gmail.com", "googlemail.com"):
+        usuario, dominio = usuario.split("+")[0].replace(".", ""), "gmail.com"
+    return f"{usuario}@{dominio}"
+
+
+def _fecha_hoja(v):
+    try:
+        n = float(str(v).replace(",", "."))
+        return pd.Timestamp("1899-12-30") + pd.Timedelta(days=n) if 20000 < n < 80000 else pd.NaT
+    except ValueError:
+        return pd.to_datetime(v, errors="coerce", dayfirst=True)
+
+
+def leer_correos(valores: list[list]) -> pd.DataFrame:
+    if not valores:
+        return pd.DataFrame(columns=list(_ENC_CORREOS))
+    enc = [str(c).strip() for c in valores[0]]
+    pos = {k: enc.index(v) for k, v in _ENC_CORREOS.items() if v in enc}
+    filas = [{k: (r[i] if i < len(r) else "") for k, i in pos.items()} for r in valores[1:] if any(r)]
+    df = pd.DataFrame(filas, columns=list(_ENC_CORREOS))
+    df["fecha"] = df["fecha"].map(_fecha_hoja)
+    return df.drop_duplicates("id") if df["id"].astype(str).ne("").any() else df
+
+
+def _direcciones(*celdas) -> list[str]:
+    return [x for c in celdas for x in (correo_llave(t) for t in re.split(r"[,;\s]+", str(c or ""))) if x]
+
+
+def correos_por_participante(co: pd.DataFrame, personas: pd.DataFrame) -> pd.DataFrame:
+    vacio = pd.DataFrame(columns=COLS_CORREOS)
+    if co is None or co.empty or personas is None or "correo" not in personas:
+        return vacio
+    p = personas.assign(k=personas["correo"].map(correo_llave),
+                        id_sis=pd.to_numeric(personas["id_sis"], errors="coerce"))
+    mapa = p[(p["k"] != "") & p["id_sis"].notna() & (p["id_sis"] > 0)].drop_duplicates("k").set_index("k")["id_sis"]
+    if mapa.empty:
+        return vacio
+    tipo = co["tipo"].astype(str).str.strip()
+    autor = {}
+    filas = []
+    for r in co[tipo.eq("Recibido")].itertuples(index=False):
+        i = mapa.get(correo_llave(r.de))
+        if i is not None:
+            filas.append((int(i), r.fecha, C_PARTICIPANTE, r.asunto, "Participante", r.message_id))
+            if r.message_id:
+                autor[str(r.message_id).strip()] = int(i)
+    for r in co[tipo.isin(["Enviado", "Gestor"])].itertuples(index=False):
+        dest = list(dict.fromkeys(_direcciones(r.para, r.cc, r.cco)))
+        externos = [d for d in dest if not d.endswith(("kuepa.com", "kuepa.edu.co", "agenciaatenea.gov.co"))]
+        resp = str(r.responde_a or "").strip()
+        quien = "Buzón del proyecto" if r.tipo == "Enviado" else (r.de or "Gestor")
+        for d in externos:
+            i = mapa.get(d)
+            if i is None:
+                continue
+            es_resp = bool(resp) and (autor.get(resp) == int(i) or len(externos) <= 3)
+            filas.append((int(i), r.fecha, C_RESPUESTA if es_resp else C_ENVIO, r.asunto, quien, r.message_id))
+    reb = co[tipo.eq("Rebote") & co["rebote_tipo"].astype(str).eq("Fallido")]
+    for r in reb.itertuples(index=False):
+        i = mapa.get(correo_llave(r.rebote_dest))
+        if i is not None:
+            filas.append((int(i), r.fecha, C_REBOTE, r.asunto, "Servidor de correo", r.message_id))
+    out = pd.DataFrame(filas, columns=COLS_CORREOS)
+    out["id_sis"] = out["id_sis"].astype("Int64")
+    out["fecha"] = pd.to_datetime(out["fecha"], errors="coerce")
+    return out.drop_duplicates(["id_sis", "clase", "message_id"]).reset_index(drop=True)
 
 
 def preparar_llamadas(ll: pd.DataFrame, segundos_exitosa: float | None = None) -> pd.DataFrame:
@@ -120,7 +200,7 @@ def preparar_mensajes(ms: pd.DataFrame, ids=None) -> pd.DataFrame:
     return x
 
 
-def por_persona(ll: pd.DataFrame, ms: pd.DataFrame, ids) -> pd.DataFrame:
+def por_persona(ll: pd.DataFrame, ms: pd.DataFrame, ids, co: pd.DataFrame | None = None) -> pd.DataFrame:
     ids = pd.Index(pd.to_numeric(pd.Series(list(ids)), errors="coerce").dropna().astype(int).unique(), name="id_sis")
     out = pd.DataFrame(index=ids)
     l = ll[ll["id_sis"].isin(ids)] if len(ll) else ll
@@ -135,13 +215,22 @@ def por_persona(ll: pd.DataFrame, ms: pd.DataFrame, ids) -> pd.DataFrame:
     for c in ("llamadas", "exitosas", "msj_participante", "msj_equipo", "msj_plantilla"):
         out[c] = out[c].astype(int)
     out["mensajes"] = out["msj_participante"] + out["msj_equipo"] + out["msj_plantilla"]
+    c = co[co["id_sis"].isin(ids)] if co is not None and len(co) else pd.DataFrame(columns=COLS_CORREOS)
+    for col, clase in (("correo_participante", C_PARTICIPANTE), ("correo_respuesta", C_RESPUESTA),
+                       ("correo_envio", C_ENVIO), ("correo_rebote", C_REBOTE)):
+        out[col] = (c[c["clase"] == clase].groupby("id_sis").size().reindex(out.index).fillna(0).astype(int)
+                    if len(c) else 0)
+    out["correos"] = out["correo_participante"] + out["correo_respuesta"] + out["correo_envio"]
     fechas = []
     if len(l):
         fechas.append(l[l["exitosa"]].groupby("id_sis")["fecha"].max())
     if len(m):
         fechas.append(m[m["clase"].isin([DEL_PARTICIPANTE, DEL_EQUIPO])].groupby("id_sis")["fecha"].max())
+    if len(c):
+        fechas.append(c[c["clase"].isin([C_PARTICIPANTE, C_RESPUESTA])].groupby("id_sis")["fecha"].max())
     ult = pd.concat(fechas, axis=1).max(axis=1) if fechas else pd.Series(dtype="datetime64[ns]")
-    out["contactada"] = (out["exitosas"] > 0) | (out["msj_participante"] > 0) | (out["msj_equipo"] > 0)
+    out["contactada"] = ((out["exitosas"] > 0) | (out["msj_participante"] > 0) | (out["msj_equipo"] > 0)
+                         | (out["correo_participante"] > 0) | (out["correo_respuesta"] > 0))
     out["ultimo_contacto"] = pd.to_datetime(ult.reindex(out.index), errors="coerce") if len(ult) else pd.NaT
     return out.reset_index()
 
@@ -152,17 +241,21 @@ def columnas_asistente(pp: pd.DataFrame) -> pd.DataFrame:
         "minutos_llamada": (pp["segundos"] / 60).round(1), "msj_enviados": pp["msj_equipo"] + pp["msj_plantilla"],
         "msj_recibidos": pp["msj_participante"], "contactado": pp["contactada"], "sin_contacto": ~pp["contactada"],
         "con_llamada_exitosa": pp["exitosas"] > 0, "estado_contacto": estado_contacto(pp),
+        "correos_recibidos": pp.get("correo_participante", 0),
+        "correos_enviados": pp.get("correo_respuesta", 0) + pp.get("correo_envio", 0),
+        "correo_rebotado": pp.get("correo_rebote", pd.Series(0, index=pp.index)) > 0,
         "ultimo_contacto": pp["ultimo_contacto"]})
 
 
-ESTADOS_CONTACTO = ["Llamada y mensajes", "Solo llamada", "Solo mensajes", "Sin contacto"]
+ESTADOS_CONTACTO = ["Llamada y escritos", "Solo llamada", "Solo escritos", "Sin contacto"]
 
 
 def estado_contacto(pp: pd.DataFrame) -> pd.Series:
     llam = pp["exitosas"] > 0
-    msj = (pp["msj_participante"] + pp["msj_equipo"]) > 0
-    return pd.Series(["Llamada y mensajes" if a and b else "Solo llamada" if a else "Solo mensajes" if b
-                      else "Sin contacto" for a, b in zip(llam, msj)], index=pp.index)
+    esc = (pp["msj_participante"] + pp["msj_equipo"] + pp.get("correo_participante", 0)
+           + pp.get("correo_respuesta", 0)) > 0
+    return pd.Series([ESTADOS_CONTACTO[0] if a and b else ESTADOS_CONTACTO[1] if a else ESTADOS_CONTACTO[2] if b
+                      else ESTADOS_CONTACTO[3] for a, b in zip(llam, esc)], index=pp.index)
 
 
 def totales(pp: pd.DataFrame) -> dict:
@@ -172,6 +265,12 @@ def totales(pp: pd.DataFrame) -> dict:
             "segundos": seg, "promedio_exitosa_s": seg / exi if exi else None,
             "mensajes": int(pp["mensajes"].sum()), "msj_participante": int(pp["msj_participante"].sum()),
             "msj_equipo": int(pp["msj_equipo"].sum()), "msj_plantilla": int(pp["msj_plantilla"].sum()),
+            "correos": int(pp.get("correos", pd.Series(0)).sum()),
+            "correo_participante": int(pp.get("correo_participante", pd.Series(0)).sum()),
+            "correo_respuesta": int(pp.get("correo_respuesta", pd.Series(0)).sum()),
+            "correo_envio": int(pp.get("correo_envio", pd.Series(0)).sum()),
+            "con_rebote": int((pp.get("correo_rebote", pd.Series(0)) > 0).sum()),
+            "con_correo": int((pp.get("correos", pd.Series(0)) > 0).sum()),
             "contactadas": int(pp["contactada"].sum()),
             "pct_contactadas": pp["contactada"].mean() if n else None,
             "con_llamada": int((pp["llamadas"] > 0).sum())}
@@ -181,7 +280,9 @@ def tabla_por(pp: pd.DataFrame, base: pd.DataFrame, por: list[str], orden: list 
     b = base[["id_sis"] + por].copy()
     b["id_sis"] = pd.to_numeric(b["id_sis"], errors="coerce")
     x = b.merge(pp, on="id_sis", how="left").fillna({"llamadas": 0, "exitosas": 0, "segundos": 0, "mensajes": 0,
-                                                    "contactada": False})
+                                                    "correos": 0, "contactada": False})
+    if "correos" not in x:
+        x["correos"] = 0
     for c in por:
         x[c] = x[c].fillna("Sin dato").astype(str)
     g = x.groupby(por, dropna=False)
@@ -189,6 +290,7 @@ def tabla_por(pp: pd.DataFrame, base: pd.DataFrame, por: list[str], orden: list 
         "Personas": g.size(), "Contactadas": g["contactada"].sum().astype(int),
         "Llamadas intentadas": g["llamadas"].sum().astype(int), "Llamadas exitosas": g["exitosas"].sum().astype(int),
         "Minutos en llamada": (g["segundos"].sum() / 60).round(1), "Mensajes intercambiados": g["mensajes"].sum().astype(int),
+        "Correos": g["correos"].sum().astype(int),
     }).reset_index()
     if orden:
         t["_o"] = t[por[0]].map({v: i for i, v in enumerate(orden)}).fillna(len(orden))
@@ -199,7 +301,7 @@ def tabla_por(pp: pd.DataFrame, base: pd.DataFrame, por: list[str], orden: list 
     tot = {por[0]: "Total", "Personas": int(t["Personas"].sum()), "Contactadas": int(t["Contactadas"].sum()),
            "Llamadas intentadas": int(t["Llamadas intentadas"].sum()), "Llamadas exitosas": int(t["Llamadas exitosas"].sum()),
            "Minutos en llamada": round(float(t["Minutos en llamada"].sum()), 1),
-           "Mensajes intercambiados": int(t["Mensajes intercambiados"].sum())}
+           "Mensajes intercambiados": int(t["Mensajes intercambiados"].sum()), "Correos": int(t["Correos"].sum())}
     tot["% contactadas"] = round(tot["Contactadas"] / tot["Personas"] * 100, 1) if tot["Personas"] else None
     tot["% exitosas"] = round(tot["Llamadas exitosas"] / tot["Llamadas intentadas"] * 100, 1) \
         if tot["Llamadas intentadas"] else None
@@ -226,7 +328,7 @@ def _quien_llamo(r) -> str:
     return f"Extensión {e}" if isinstance(e, str) and e.strip() else "–"
 
 
-def bitacora(ll: pd.DataFrame, ms: pd.DataFrame, id_sis: int) -> pd.DataFrame:
+def bitacora(ll: pd.DataFrame, ms: pd.DataFrame, id_sis: int, co: pd.DataFrame | None = None) -> pd.DataFrame:
     i = int(id_sis)
     filas = []
     for _, r in (ll[ll["id_sis"].eq(i).fillna(False)].iterrows() if len(ll) else []):
@@ -253,6 +355,14 @@ def bitacora(ll: pd.DataFrame, ms: pd.DataFrame, id_sis: int) -> pd.DataFrame:
                           "Quién": "Participante" if clase == DEL_PARTICIPANTE else
                                    ("Sistema" if clase in (PLANTILLA, NOTA) else (r.get("contraparte") or "Equipo")),
                           "Detalle": str(r.get("contenido") or "")})
+    if co is not None and len(co):
+        lado = {C_PARTICIPANTE: "participante", C_RESPUESTA: "equipo", C_ENVIO: "plantilla", C_REBOTE: "nota"}
+        sentido = {C_PARTICIPANTE: "Escribió el participante", C_RESPUESTA: "Respondió el equipo",
+                   C_ENVIO: "Envío del equipo", C_REBOTE: "No se pudo entregar"}
+        for _, r in co[co["id_sis"].eq(i).fillna(False)].iterrows():
+            filas.append({"Fecha y hora": r["fecha"], "Canal": "Correo", "lado": lado.get(r["clase"], "equipo"),
+                          "Sentido": sentido.get(r["clase"], "–"), "Resultado": "correo",
+                          "Quién": r.get("quien") or "–", "Detalle": str(r.get("asunto") or "(sin asunto)")})
     t = pd.DataFrame(filas, columns=["Fecha y hora", "Canal", "lado", "Sentido", "Resultado", "Quién", "Detalle"])
     return t.sort_values("Fecha y hora", na_position="first", kind="stable").reset_index(drop=True)
 

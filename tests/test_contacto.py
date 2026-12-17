@@ -132,4 +132,57 @@ def test_utilidades():
 
 def test_estado_contacto():
     pp = pd.DataFrame({"exitosas": [1, 1, 0, 0], "msj_participante": [1, 0, 0, 0], "msj_equipo": [0, 0, 2, 0]})
-    assert K.estado_contacto(pp).tolist() == ["Llamada y mensajes", "Solo llamada", "Solo mensajes", "Sin contacto"]
+    assert K.estado_contacto(pp).tolist() == ["Llamada y escritos", "Solo llamada", "Solo escritos", "Sin contacto"]
+
+
+ENC_CORREOS = ["Fecha", "ID Gmail", "Message-ID", "ID hilo", "Tipo", "De (correo)", "De (nombre)", "Para", "CC", "CCO",
+               "Asunto", "Etiquetas", "Responde a (Message-ID)", "Rebote: destinatario", "Rebote: tipo",
+               "Rebote: motivo", "Correos externos", "Registrado"]
+
+
+def _fila(fecha, gid, mid, tipo, de, para="", cco="", asunto="", resp="", rdest="", rtipo=""):
+    return [fecha, gid, mid, "h", tipo, de, "", para, "", cco, asunto, "", resp, rdest, rtipo, "", "", ""]
+
+
+def test_correo_llave_normaliza_gmail():
+    assert K.correo_llave(" Ana.Perez+tc@GMAIL.com ") == "anaperez@gmail.com"
+    assert K.correo_llave("a.b@googlemail.com") == "ab@gmail.com"
+    assert K.correo_llave("A.B@hotmail.com") == "a.b@hotmail.com" and K.correo_llave("sin arroba") == ""
+
+
+def test_correos_por_participante_clases_y_contactado():
+    buzon = "contactotalentocapital@kuepa.com"
+    hoja = [ENC_CORREOS,
+            _fila(46350.5, "g1", "<m1>", "Recibido", "ana.perez@gmail.com", buzon, asunto="Duda"),
+            _fila(46351.5, "g2", "<m2>", "Enviado", buzon, "anaperez@gmail.com", asunto="Re: Duda", resp="<m1>"),
+            _fila(46352.5, "g3", "<m3>", "Enviado", buzon, "", "anaperez@gmail.com, beto@hotmail.com, x@y.co, z@w.co",
+                  asunto="Recordatorio"),
+            _fila(46352.6, "g4", "<m4>", "Rebote", "mailer-daemon@googlemail.com", buzon, rdest="beto@hotmail.com",
+                  rtipo="Fallido"),
+            _fila(46352.7, "g5", "<m5>", "Rebote", "mailer-daemon@googlemail.com", buzon, rdest="beto@hotmail.com",
+                  rtipo="Demora"),
+            _fila(46353.5, "g6", "<m6>", "Gestor", "gestor.tcf10_1@kuepa.edu.co", "carla@gmail.com",
+                  asunto="Seguimiento"),
+            _fila(46353.5, "g6", "<m6>", "Gestor", "gestor.tcf10_1@kuepa.edu.co", "carla@gmail.com")]
+    co = K.leer_correos(hoja)
+    assert len(co) == 6 and co["fecha"].iloc[0] == pd.Timestamp("2026-11-24 12:00")
+    personas = pd.DataFrame({"id_sis": [1, 2, 3], "correo": ["Ana.Perez@gmail.com", "beto@hotmail.com", "carla@gmail.com"]})
+    pc = K.correos_por_participante(co, personas)
+    clases = pc.groupby("id_sis")["clase"].apply(sorted).to_dict()
+    assert clases[1] == sorted([K.C_PARTICIPANTE, K.C_RESPUESTA, K.C_ENVIO])
+    assert clases[2] == sorted([K.C_ENVIO, K.C_REBOTE])
+    assert clases[3] == [K.C_ENVIO]
+    pp = K.por_persona(_ll().iloc[0:0], _ms().iloc[0:0], [1, 2, 3], pc).set_index("id_sis")
+    assert pp.loc[1, "contactada"] and not pp.loc[2, "contactada"] and not pp.loc[3, "contactada"]
+    assert pp.loc[1, "correos"] == 3 and pp.loc[2, "correo_rebote"] == 1
+    assert K.estado_contacto(pp.reset_index()).tolist() == ["Solo escritos", "Sin contacto", "Sin contacto"]
+    b = K.bitacora(_ll().iloc[0:0], _ms().iloc[0:0], 1, pc)
+    assert list(b["Canal"]) == ["Correo"] * 3 and b["Sentido"].iloc[0] == "Escribió el participante"
+    t = K.tabla_por(pp.reset_index(), pd.DataFrame({"id_sis": [1, 2, 3], "cohorte": ["C1", "C1", "C2"]}), ["cohorte"])
+    assert list(t["Correos"]) == [4, 1, 5]
+
+
+def test_sin_correos_no_cambia_nada():
+    pp = K.por_persona(_ll(), _ms(), [1, 2, 3, 4, 5])
+    assert (pp["correos"] == 0).all() and (pp["correo_rebote"] == 0).all()
+    assert K.correos_por_participante(pd.DataFrame(), pd.DataFrame({"id_sis": [1], "correo": ["a@b.co"]})).empty

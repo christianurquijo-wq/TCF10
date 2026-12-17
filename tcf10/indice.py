@@ -147,23 +147,27 @@ def _reportes(v: str) -> list[Entrada]:
            R_EST79, "Estudiantes" if interna else None, "lista estudiantes icp horas sincronicas asincronicas"),
         _e(est, "Elegibles a incentivo", I, "Desde la pestaña INCENTIVOS del seguimiento interno.",
            "Estrategia 8.7 · Apoyos e incentivos (R64)", None, "incentivos elegibilidad"),
-        _e(est, "Llamadas intentadas y exitosas, tiempo en llamada y mensajes", I,
-           "Central telefónica (SIS y CRM) y mensajes del SIS, todo el historial hasta la fecha de corte. Exitosa = 10 s o "
-           "más de conversación (una llamada por sesión de la central); contactado = al menos una llamada exitosa o un mensaje que no sea plantilla.",
+        _e(est, "Llamadas intentadas y exitosas, tiempo en llamada, mensajes y correos", I,
+           "Central telefónica (SIS y CRM), mensajes del SIS y correos del buzón del proyecto, todo el historial hasta "
+           "la fecha de corte. Exitosa = 10 s o más de conversación (una llamada por sesión de la central); contactado "
+           "= al menos una llamada exitosa, un mensaje que no sea plantilla o un correo del participante o respuesta "
+           "por correo. Los envíos masivos por correo se cuentan aparte; rebotes = correo inválido.",
            "Estrategia 7.16 · contactabilidad (R86) · 7.11 registro del caso (R82)",
-           "Contacto y bitácora" if interna else None, "llamadas mensajes contacto contactabilidad tiempo en llamada"),
-        *([_e(est, "Participantes con llamadas y mensajes", L,
+           "Contacto y bitácora" if interna else None,
+           "llamadas mensajes correos email contacto contactabilidad tiempo en llamada rebotes"),
+        *([_e(est, "Participantes con llamadas, mensajes y correos", L,
               "Por persona: documento, grupo, programa, nivel, gestor, estado, nivel 7.9, llamadas intentadas y "
-              "exitosas, minutos, mensajes enviados por Kuepa y recibidos del participante, contactado y último "
-              "contacto. Filtro «Sin contacto» y CSV.", "Estrategia 7.11 · registro del caso (R82) · 7.16 (R86)",
-              "Contacto y bitácora", "tabla participantes llamadas mensajes enviados recibidos sin contacto"),
+              "exitosas, minutos, mensajes enviados por Kuepa y recibidos del participante, correos del participante, "
+              "respuestas y envíos por correo, correo rebotado, contactado y último contacto. Filtro «Sin contacto» y "
+              "CSV.", "Estrategia 7.11 · registro del caso (R82) · 7.16 (R86)",
+              "Contacto y bitácora", "tabla participantes llamadas mensajes correos enviados recibidos sin contacto rebotado"),
            _e(est, "Bitácora tipo chat de un participante", L,
-              "Llamadas y mensajes en orden cronológico (más antiguo arriba): participante a la izquierda; respuestas "
-              "del equipo y plantillas a la derecha; notas del bot al centro.", "Estrategia 7.11 · registro del "
+              "Llamadas, mensajes y correos (asunto) en orden cronológico (más antiguo arriba): participante a la "
+              "izquierda; respuestas del equipo, plantillas y envíos a la derecha; notas del bot y rebotes al centro.", "Estrategia 7.11 · registro del "
               "caso (R82)", "Contacto y bitácora", "bitacora chat whatsapp conversacion historial")]
           if interna else []),
         _e(est, "Contacto por nivel de riesgo y por grupo", T,
-           "Personas contactadas, llamadas, minutos y mensajes por nivel 7.9 y por cohorte y grupo.",
+           "Personas contactadas, llamadas, minutos, mensajes y correos por nivel 7.9 y por cohorte y grupo.",
            "Estrategia 7.16 · contactabilidad de críticos (R86)", "Contacto y bitácora" if interna else None,
            "contactados riesgo alto llamadas grupo"),
         _e(sem, "Retención, en ritmo, aprobados y abandonos de la semana", I,
@@ -223,7 +227,7 @@ def _reportes(v: str) -> list[Entrada]:
            "discapacidad.", "Estrategia 7.10 · enfoque diferencial", None, "sdis caso especial secretaria integracion"),
         _e(enf, "Contacto: llamadas y mensajes de la población", I,
            "Las tarjetas de contactabilidad de Estrategias (llamadas intentadas y exitosas, tiempo, mensajes, "
-           "contactados) con tablas por tipo de discapacidad y por nivel 7.9"
+           "correos, contactados) con tablas por tipo de discapacidad y por nivel 7.9"
            + (" y la tabla por participante (sin bitácora)." if interna else "; solo agregado."),
            "Estrategia 7.16 · contactabilidad (R86)", None, "llamadas mensajes contacto discapacidad sdis"),
         *([_e(enf, "Alertas de rezago de personas con discapacidad", L,

@@ -10,10 +10,12 @@ from tcf10 import data, ui
 
 def _datos(base_todos: pd.DataFrame, corte: pd.Timestamp):
     try:
-        return data.contacto(base_todos, corte)
+        ll, ms, aviso = data.contacto(base_todos, corte)
     except data.ErrorConfiguracion as e:
         st.error(str(e), icon=":material/error:")
         return None
+    co, aviso_co = data.correos(base_todos, corte)
+    return ll, ms, co, " ".join(x for x in (aviso, aviso_co) if x)
 
 
 POR_GRUPO = ("Por cohorte y grupo", ["cohorte", "grupo"], None)
@@ -27,9 +29,9 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
     r = _datos(base_todos, corte)
     if r is None:
         return {}
-    ll, ms, aviso = r
+    ll, ms, co, aviso = r
     form = df[df["enrolado"]] if "enrolado" in df else df
-    pp = K.por_persona(ll, ms, form["id_sis"])
+    pp = K.por_persona(ll, ms, form["id_sis"], co)
     t = K.totales(pp)
     tarjetas = [
         ("Llamadas intentadas", ui.num(t["llamadas"]), f"a {ui.num(t['con_llamada'])} participantes", "noche"),
@@ -39,6 +41,9 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
         ("Mensajes intercambiados", ui.num(t["mensajes"]),
          f"{ui.num(t['msj_participante'])} de participantes · {ui.num(t['msj_equipo'])} respuestas del equipo · "
          f"{ui.num(t['msj_plantilla'])} plantillas", "celeste"),
+        ("Correos", ui.num(t["correos"]),
+         f"{ui.num(t['correo_participante'])} de participantes · {ui.num(t['correo_respuesta'])} respuestas · "
+         f"{ui.num(t['correo_envio'])} envíos · {ui.num(t['con_rebote'])} con correo rebotado", "naranja"),
         ("Participantes contactados", ui.num(t["contactadas"]),
          f"{ui.pct(t['pct_contactadas'])} de {ui.num(t['personas'])} {nota_personas}", "noche"),
     ]
@@ -56,7 +61,8 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
                 ui.tarjeta(et, v, nota, colores[tono])
     st.caption("Todo el historial hasta el " + f"{pd.Timestamp(corte):%d/%m/%Y}" + " (incluye convocatoria y "
                "formalización). Exitosa = 10 s o más de conversación. Varios registros de la misma sesión de la central cuentan como una llamada. Contactado = al menos una llamada "
-               "exitosa o un mensaje que no sea plantilla automática (del participante o respuesta del equipo)." + (f" {aviso}" if aviso else ""))
+               "exitosa, un mensaje que no sea plantilla automática o un correo del participante o respuesta del "
+               "equipo por correo. Los envíos masivos por correo se cuentan pero no hacen «contactado»." + (f" {aviso}" if aviso else ""))
 
     tablas = tablas or [POR_NIVEL, POR_GRUPO]
     salida: dict[str, pd.DataFrame] = {}
@@ -91,6 +97,8 @@ COLS_PARTICIPANTES = {
     "llamadas": "Llamadas intentadas", "exitosas": "Llamadas exitosas", "minutos": "Minutos en llamada",
     "msj_enviados": "Mensajes enviados (Kuepa)", "msj_participante": "Mensajes recibidos (participante)",
     "msj_equipo": "De ellos: respuestas del equipo", "msj_plantilla": "De ellos: plantillas",
+    "correo_participante": "Correos del participante", "correo_respuesta": "Respuestas por correo",
+    "correo_envio": "Envíos por correo", "correo_rebotado": "Correo rebotado",
     "contactada": "Contactado", "ultimo_contacto": "Último contacto",
 }
 
@@ -106,8 +114,10 @@ def participantes(form: pd.DataFrame, pp: pd.DataFrame, clave: str) -> None:
     t = t.merge(pp, on="id_sis", how="left")
     t["sin_sis"] = ~(t["id_sis"] > 0)
     t["id_sis"] = t["id_sis"].where(t["id_sis"] > 0)
-    for c in ("llamadas", "exitosas", "msj_participante", "msj_equipo", "msj_plantilla"):
-        t[c] = t[c].fillna(0).astype(int)
+    for c in ("llamadas", "exitosas", "msj_participante", "msj_equipo", "msj_plantilla", "correo_participante",
+              "correo_respuesta", "correo_envio", "correo_rebote"):
+        t[c] = t[c].fillna(0).astype(int) if c in t else 0
+    t["correo_rebotado"] = t["correo_rebote"] > 0
     t["minutos"] = (t["segundos"].fillna(0) / 60).round(1)
     t["msj_enviados"] = t["msj_equipo"] + t["msj_plantilla"]
     t["contactada"] = t["contactada"].fillna(False).astype(bool)
@@ -134,6 +144,7 @@ def participantes(form: pd.DataFrame, pp: pd.DataFrame, clave: str) -> None:
         "ID SIS": st.column_config.NumberColumn(format="%d"),
         "Minutos en llamada": st.column_config.NumberColumn(format="%.1f"),
         "Contactado": st.column_config.CheckboxColumn(),
+        "Correo rebotado": st.column_config.CheckboxColumn(),
         "Último contacto": st.column_config.DatetimeColumn(format="DD/MM/YYYY HH:mm")})
     st.download_button("Descargar CSV (participantes)", vista.to_csv(index=False).encode("utf-8-sig"),
                        "tcf10_contacto_participantes.csv", "text/csv", icon=":material/download:",
@@ -162,15 +173,16 @@ def bitacora(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, cl
     r = _datos(base_todos, corte)
     if r is None:
         return
-    ll, ms, _ = r
+    ll, ms, co, _ = r
     if id_sis is None:
         p = df[pd.to_numeric(df["id_sis"], errors="coerce") > 0].copy()
         if p.empty:
             st.info("No hay participantes con estos filtros.", icon=":material/filter_alt_off:")
             return
-        pp = K.por_persona(ll, ms, p["id_sis"]).set_index("id_sis")
+        pp = K.por_persona(ll, ms, p["id_sis"], co).set_index("id_sis")
         p["persona"] = ui.nombres(p)
-        p["_n"] = p["id_sis"].astype(int).map(pp["llamadas"] + pp["mensajes"]).fillna(0).astype(int)
+        p["_n"] = p["id_sis"].astype(int).map(pp["llamadas"] + pp["mensajes"] + pp["correos"] + pp["correo_rebote"]
+                                              ).fillna(0).astype(int)
         p = p.sort_values("persona")
         etiquetas = {int(i): f"{n} · ID {int(i)} · {g or 'sin grupo'} · {k} registro(s)"
                      for i, n, g, k in zip(p["id_sis"], p["persona"], p["grupo"], p["_n"])}
@@ -180,18 +192,21 @@ def bitacora(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, cl
         if id_sis is None:
             st.caption("Elige una persona para ver sus llamadas y mensajes en orden cronológico.")
             return
-    b = K.bitacora(ll, ms, int(id_sis))
-    uno = K.por_persona(ll, ms, [int(id_sis)]).iloc[0]
+    b = K.bitacora(ll, ms, int(id_sis), co)
+    uno = K.por_persona(ll, ms, [int(id_sis)], co).iloc[0]
     st.markdown(f"**{ui.num(uno['llamadas'])} llamadas** ({ui.num(uno['exitosas'])} exitosas, "
                 f"{K.duracion(uno['segundos'])} en llamada) · **{ui.num(uno['mensajes'])} mensajes** "
                 f"({ui.num(uno['msj_participante'])} del participante, {ui.num(uno['msj_equipo'])} respuestas del "
-                f"equipo, {ui.num(uno['msj_plantilla'])} plantillas)")
+                f"equipo, {ui.num(uno['msj_plantilla'])} plantillas) · **{ui.num(uno['correos'])} correos** "
+                f"({ui.num(uno['correo_participante'])} del participante, {ui.num(uno['correo_respuesta'])} respuestas, "
+                f"{ui.num(uno['correo_envio'])} envíos" + (f", {ui.num(uno['correo_rebote'])} rebotados" if
+                                                           uno["correo_rebote"] else "") + ")")
     if b.empty:
-        st.info("Sin llamadas ni mensajes registrados hasta la fecha de corte.", icon=":material/call_end:")
+        st.info("Sin llamadas, mensajes ni correos registrados hasta la fecha de corte.", icon=":material/call_end:")
         return
-    canales = st.pills("Ver", ["Llamada", "Mensaje"], selection_mode="multi", default=["Llamada", "Mensaje"],
-                       key=f"bit_canal_{clave}")
-    b = b[b["Canal"].isin(canales or ["Llamada", "Mensaje"])]
+    todos_canales = ["Llamada", "Mensaje", "Correo"]
+    canales = st.pills("Ver", todos_canales, selection_mode="multi", default=todos_canales, key=f"bit_canal_{clave}")
+    b = b[b["Canal"].isin(canales or todos_canales)]
     st.markdown(linea_de_tiempo(b), unsafe_allow_html=True)
     st.download_button("Descargar bitácora (CSV)", b.drop(columns=["lado"]).to_csv(index=False).encode("utf-8-sig"),
                        f"tcf10_bitacora_{int(id_sis)}_{pd.Timestamp(corte):%Y%m%d}.csv", "text/csv",
@@ -230,6 +245,15 @@ def linea_de_tiempo(b: pd.DataFrame) -> str:
             dia = d
         hora = f"{f:%H:%M}" if f is not None else ""
         lado = r["lado"]
+        if r.get("Canal") == "Correo":
+            cab = f"✉️ {hora} · {html.escape(str(r['Sentido']))} · {html.escape(str(r['Quién']))}"
+            if lado == "nota":
+                partes.append(f"<div class='bt-m bt-nota'>✉️ {hora} · Correo no entregado: "
+                              f"{html.escape(str(r['Detalle']))}</div>")
+                continue
+            partes.append(f"<div class='bt-m bt-{lado}'><span class='bt-h'>{cab}</span>"
+                          f"Asunto: {html.escape(str(r['Detalle']))}</div>")
+            continue
         if lado == "llamada":
             cab = f"📞 {hora} · Llamada {html.escape(str(r['Sentido']).split(' (')[0].lower())} · {html.escape(str(r['Quién']))}"
             cuerpo = f"<b>{html.escape(str(r['Resultado']))}</b>"

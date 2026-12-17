@@ -968,6 +968,58 @@ def contacto(base: pd.DataFrame, corte: pd.Timestamp) -> tuple[pd.DataFrame, pd.
     return ll.reset_index(drop=True), K.preparar_mensajes(ms, ids), aviso
 
 
+@st.cache_data(ttl=TTL, show_spinner="Leyendo el registro de correos…")
+def _correos_crudos(sheet_id: str, pestana: str) -> pd.DataFrame:
+    import gspread
+    from gspread.utils import ValueRenderOption
+    from tcf10 import contacto as K
+    gc = gspread.authorize(_credenciales(["https://www.googleapis.com/auth/spreadsheets.readonly"]))
+    libro = gc.open_by_key(sheet_id)
+    ws = next((w for w in libro.worksheets() if _plano(w.title) == _plano(pestana)), None)
+    if ws is None:
+        raise ErrorConfiguracion(f"El registro de correos no tiene la pestaña «{pestana}».")
+    return K.leer_correos(ws.get_all_values(value_render_option=ValueRenderOption.unformatted))
+
+
+def _correos_demo(ids: tuple[int, ...], corte: pd.Timestamp) -> pd.DataFrame:
+    import numpy as np
+    from tcf10 import contacto as K
+    rng = np.random.default_rng(11)
+    ids = list(ids)[:600]
+    n = len(ids)
+    if not n:
+        return pd.DataFrame(columns=K.COLS_CORREOS)
+    clases = rng.choice([K.C_ENVIO, K.C_PARTICIPANTE, K.C_RESPUESTA, K.C_REBOTE], n, p=[.55, .2, .18, .07])
+    return pd.DataFrame({"id_sis": pd.array(rng.choice(ids, n), dtype="Int64"),
+                         "fecha": pd.Timestamp(corte) - pd.to_timedelta(rng.integers(0, 40 * 24 * 60, n), unit="min"),
+                         "clase": clases, "asunto": "Correo de demostración", "quien": "Buzón del proyecto",
+                         "message_id": [f"<demo{i}@correo>" for i in range(n)]})
+
+
+def correos(base: pd.DataFrame, corte: pd.Timestamp) -> tuple[pd.DataFrame, str]:
+    from tcf10 import contacto as K
+    corte = pd.Timestamp(corte).normalize()
+    ids = tuple(sorted(int(x) for x in pd.to_numeric(base["id_sis"], errors="coerce").dropna().unique() if x > 0))
+    vacio = pd.DataFrame(columns=K.COLS_CORREOS)
+    if modo_demo():
+        co = _correos_demo(ids, corte)
+        return co[co["fecha"].dt.normalize() <= corte].reset_index(drop=True), ""
+    sid = ajustes.valor("TCF10_CORREOS_SHEET_ID")
+    if not sid:
+        return vacio, "Correos: sin configurar (TCF10_CORREOS_SHEET_ID)."
+    try:
+        crudo = _correos_crudos(sid, ajustes.valor("TCF10_CORREOS_PESTANA") or "CORREOS")
+        personas = base[["id_sis"] + [c for c in ("huella",) if c in base]].copy()
+        c = contactos()
+        llave = "huella" if "huella" in personas and "huella" in c else "id_sis"
+        personas = personas.merge(c[[llave, "correo"]].drop_duplicates(llave), on=llave, how="left")
+    except Exception as e:
+        return vacio, f"No se pudo leer el registro de correos ({type(e).__name__}: {str(e)[:120]})."
+    co = K.correos_por_participante(crudo, personas)
+    co = co[co["id_sis"].isin(ids) & (co["fecha"].dt.normalize() <= corte)].reset_index(drop=True)
+    return co, ""
+
+
 @st.cache_data(ttl=TTL, show_spinner="Cargando datos…")
 def identidades() -> pd.DataFrame:
     from tcf10 import base_atenea as B

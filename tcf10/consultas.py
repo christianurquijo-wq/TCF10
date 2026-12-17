@@ -29,6 +29,8 @@ CAMPOS = {
     "llamadas": "Llamadas intentadas", "llamadas_exitosas": "Llamadas exitosas", "minutos_llamada": "Minutos en llamada",
     "msj_enviados": "Mensajes enviados (Kuepa)", "msj_recibidos": "Mensajes recibidos (participante)",
     "contactado": "Contactado", "estado_contacto": "Contacto", "ultimo_contacto": "Último contacto",
+    "correos_recibidos": "Correos del participante", "correos_enviados": "Correos enviados (Kuepa)",
+    "correo_rebotado": "Correo rebotado",
     "sesion": "Sesión", "fecha": "Fecha de la sesión", "estado_asistencia": "Asistencia",
 }
 CONTACTO = ["documento", "tipo_documento", "nombre_completo", "telefono", "correo"]
@@ -54,6 +56,7 @@ FILTROS_BOOL = [("critico", "Caso crítico"), ("sin_plataforma", f"Sin uso de pl
                 ("sin_sis", "Sin usuario en el SIS"),
                 ("sin_contacto", "Sin contacto (ni llamada exitosa ni mensaje)"), ("contactado", "Contactado"),
                 ("con_llamada_exitosa", "Con llamada exitosa"),
+                ("correo_rebotado", "Correo rebotado (dirección inválida)"),
                 ("caso_sdis", "Caso especial SDIS")]
 FILTROS_RANGO = [("horas_validas", "Horas completadas", 0.0, float(C.HORAS_TOTALES)),
                  ("horas_sinc_val", "Horas en clases", 0.0, float(C.HORAS_SINCRONICAS)),
@@ -67,13 +70,16 @@ FILTROS_RANGO = [("horas_validas", "Horas completadas", 0.0, float(C.HORAS_TOTAL
                  ("llamadas_exitosas", "Llamadas exitosas", 0.0, 20.0),
                  ("minutos_llamada", "Minutos en llamada", 0.0, 300.0),
                  ("msj_enviados", "Mensajes enviados (Kuepa)", 0.0, 100.0),
-                 ("msj_recibidos", "Mensajes recibidos (participante)", 0.0, 100.0)]
+                 ("msj_recibidos", "Mensajes recibidos (participante)", 0.0, 100.0),
+                 ("correos_recibidos", "Correos del participante", 0.0, 50.0),
+                 ("correos_enviados", "Correos enviados (Kuepa)", 0.0, 100.0)]
 FILTROS_FECHA = [("ultima_actividad", "Última actividad"), ("ultima_plataforma", "Último ingreso a plataforma"),
                  ("ultimo_contacto", "Último contacto (llamada o mensaje)")]
 CONTACTO_COLS = ["llamadas", "llamadas_exitosas", "minutos_llamada", "msj_enviados", "msj_recibidos", "contactado",
-                 "estado_contacto", "ultimo_contacto"]
+                 "estado_contacto", "ultimo_contacto", "correos_recibidos", "correos_enviados", "correo_rebotado"]
 RANGO_DINAMICO = {"sesiones_asistidas", "dias_sin_actividad", "dias_sin_plataforma", "llamadas", "llamadas_exitosas",
-                  "minutos_llamada", "msj_enviados", "msj_recibidos"}
+                  "minutos_llamada", "msj_enviados", "msj_recibidos", "correos_recibidos",
+                  "correos_enviados"}
 ETIQUETA = dict(FILTROS_CAT + [(k, v) for k, v in FILTROS_BOOL] + [(k, v) for k, v, *_ in FILTROS_RANGO]
                 + FILTROS_FECHA)
 
@@ -203,6 +209,8 @@ def resumen(d: pd.DataFrame, por: str) -> pd.DataFrame:
         t["Personas contactadas"] = g["contactado"].sum().astype(int).values
         t["Llamadas exitosas (total)"] = g["llamadas_exitosas"].sum().astype(int).values
         t["Mensajes (total)"] = (g["msj_enviados"].sum() + g["msj_recibidos"].sum()).astype(int).values
+        if "correos_recibidos" in x:
+            t["Correos (total)"] = (g["correos_recibidos"].sum() + g["correos_enviados"].sum()).astype(int).values
     t = t.rename(columns={k: CAMPOS.get(k, k) for k in llaves})
     for c in ("Formalizados activos", "En curso", "Aprobados", "Casos críticos"):
         t[c] = t[c].astype(int)
@@ -215,7 +223,7 @@ def resumen(d: pd.DataFrame, por: str) -> pd.DataFrame:
     total["ICP promedio en curso (%)"] = None if pd.isna(icp) else round(float(icp) * 100)
     reg = x["sesiones_registradas"].sum()
     total["% asistencia"] = round(float(x["sesiones_asistidas"].sum() / reg * 100), 1) if reg else None
-    for c in ("Personas contactadas", "Llamadas exitosas (total)", "Mensajes (total)"):
+    for c in ("Personas contactadas", "Llamadas exitosas (total)", "Mensajes (total)", "Correos (total)"):
         if c in t:
             total[c] = int(t[c].sum())
     return pd.concat([t, pd.DataFrame([total])], ignore_index=True)
@@ -228,7 +236,7 @@ def distribucion(d: pd.DataFrame, dim: str, por: str, sensible: bool = False) ->
     x[por] = x[por].fillna("Sin dato").astype(str)
     t = pd.crosstab(x[dim], x[por])
     orden = {"riesgo": C.ORDEN_ESTADOS, "tipo_ruta": ORDEN_RUTA, "estado_feedback": ORDEN_FEEDBACK,
-             "estado_contacto": ["Llamada y mensajes", "Solo llamada", "Solo mensajes", "Sin contacto"]}.get(por, [])
+             "estado_contacto": ["Llamada y escritos", "Solo llamada", "Solo escritos", "Sin contacto"]}.get(por, [])
     t = t[[c for c in orden if c in t] + [c for c in t.columns if c not in orden]]
     t["Total"] = t.sum(axis=1)
     t.loc["Total"] = t.sum()
@@ -352,14 +360,17 @@ ATAJOS: list[Atajo] = [
           CONTACTO + UBICACION + ["estado_feedback", "feedbacks_hechos", "feedbacks_meta", "riesgo"],
           ["estado_feedback", "grupo"], False, "feedbacks"),
     Atajo("sin_contacto", "Contacto", "Sin contacto", "¿A quiénes no hemos podido contactar?", "lista",
-          "En curso sin ninguna llamada exitosa ni mensaje (que no sea plantilla) hasta la fecha de corte. Primero los "
-          "de más llamadas fallidas.", Filtros("en_curso", si={"sin_contacto": True}),
+          "En curso sin ninguna llamada exitosa, mensaje (que no sea plantilla) ni correo de ida y vuelta hasta la "
+          "fecha de corte. Primero los de más llamadas fallidas; «Correo rebotado» = su correo no sirve.",
+          Filtros("en_curso", si={"sin_contacto": True}),
           CONTACTO + UBICACION + ["nivel_estrategia", "llamadas", "llamadas_exitosas", "msj_enviados", "msj_recibidos",
-                                  "riesgo", "dias_sin_actividad"], ["llamadas"], False),
-    Atajo("contacto_lista", "Contacto", "Llamadas y mensajes por participante",
-          "Dame las llamadas y mensajes de cada participante", "lista",
-          "Llamadas intentadas y exitosas, minutos en llamada, mensajes enviados por Kuepa y recibidos del "
-          "participante, y último contacto. Igual que «Estrategias de acompañamiento › Contacto y bitácora».",
+                                  "correos_enviados", "correo_rebotado", "riesgo", "dias_sin_actividad"],
+          ["llamadas"], False),
+    Atajo("contacto_lista", "Contacto", "Llamadas, mensajes y correos por participante",
+          "Dame las llamadas, mensajes y correos de cada participante", "lista",
+          "Llamadas intentadas y exitosas, minutos en llamada, mensajes y correos enviados por Kuepa y recibidos del "
+          "participante, correo rebotado y último contacto. Igual que «Estrategias de acompañamiento › Contacto y "
+          "bitácora».",
           Filtros("formalizados"), CONTACTO + UBICACION + ["nivel_estrategia", "riesgo"] + CONTACTO_COLS,
           ["grupo"]),
     Atajo("faltas", "Asistencia y sesiones", "Quién faltó a clase",
@@ -388,7 +399,8 @@ CAMPOS["situacion_estrategia"] = "Situación (Estrategia 7.9)"
 PRIVADOS_ATENEA = {"telefono", "correo", "gestor", "tipo_ruta", "clases_faltantes", "faltan_plataforma_h", "critico",
                    "motivo_critico", "feedbacks_hechos", "feedbacks_meta", "estado_feedback",
                    "llamadas", "llamadas_exitosas", "minutos_llamada", "msj_enviados", "msj_recibidos", "contactado",
-                   "ultimo_contacto", "sin_contacto", "estado_contacto", "con_llamada_exitosa"}
+                   "ultimo_contacto", "sin_contacto", "estado_contacto", "con_llamada_exitosa",
+                   "correos_recibidos", "correos_enviados", "correo_rebotado"}
 
 
 @dataclass

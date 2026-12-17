@@ -55,13 +55,16 @@ def _con_contacto_cols(df: pd.DataFrame, todos: pd.DataFrame, corte: pd.Timestam
     from tcf10 import contacto as K
     try:
         ll, ms, _ = data.contacto(todos, corte)
-        cols = K.columnas_asistente(K.por_persona(ll, ms, todos["id_sis"]))
+        co, _ = data.correos(todos, corte)
+        cols = K.columnas_asistente(K.por_persona(ll, ms, todos["id_sis"], co))
     except Exception as e:
         st.caption(f":material/info: Sin datos de llamadas y mensajes en el asistente ({type(e).__name__}).")
         return df
     out = df.drop(columns=[c for c in cols.columns if c != "id_sis" and c in df]).merge(cols, on="id_sis", how="left")
-    for c in ("llamadas", "llamadas_exitosas", "minutos_llamada", "msj_enviados", "msj_recibidos"):
+    for c in ("llamadas", "llamadas_exitosas", "minutos_llamada", "msj_enviados", "msj_recibidos",
+              "correos_recibidos", "correos_enviados"):
         out[c] = out[c].fillna(0)
+    out["correo_rebotado"] = out["correo_rebotado"].fillna(False).astype(bool)
     out["contactado"] = out["contactado"].fillna(False).astype(bool)
     out["sin_contacto"] = ~out["contactado"]
     out["con_llamada_exitosa"] = out["con_llamada_exitosa"].fillna(False).astype(bool)

@@ -45,6 +45,9 @@ REGISTRO: tuple[Var, ...] = (
         "franja", "tcf10", "asignacion_sheet_id", "sheet_lectura", "ambas", ("Base de estudiantes",), True),
     Var("TCF10_SEGUIMIENTO_SHEET_ID", G1, "Seguimiento general interno: abandono confirmado e incentivos. La vista interna ESCRIBE en la pestaña «ENVÍOS ATENEA» (Editor)", "tcf10",
         "seguimiento_sheet_id", "sheet_lectura", "ambas", ("SEGUIMIENTO GENERAL", "INCENTIVOS"), True),
+    Var("TCF10_CORREOS_SHEET_ID", G1, "Registro de correos del buzón del proyecto (Apps Script "
+        "scripts/apps_script_registro_correos.gs): correos de y para los participantes en la contactabilidad. "
+        "Vacía = sin correos", "tcf10", "correos_sheet_id", "sheet_lectura", "ambas", ("CORREOS",)),
     Var("TCF10_SIS_SHEET_ID", G1, "Copia del SIS en Google Sheets. Déjala vacía si se usa TCF10_SIS_DATASET",
         "tcf10", "sis_sheet_id", "sheet_lectura", "ambas"),
     Var("DB_FORMACION_IDS", G2, "DB Formación Cohorte 1,Cohorte 2 (separados por coma, sin espacios): pestaña "
@@ -82,6 +85,8 @@ REGISTRO: tuple[Var, ...] = (
         "tcf10", "analisis_pestana", defecto="ANÁLISIS REPORTES"),
     Var("TCF10_ENVIOS_PESTANA", G4, "Pestaña del seguimiento interno con el historial de envíos a ATENEA del reporte "
         "por lección (la app la crea; necesita Editor)", vista="interna", defecto="ENVÍOS ATENEA"),
+    Var("TCF10_CORREOS_PESTANA", G4, "Pestaña del registro de correos", "tcf10", "correos_pestana",
+        defecto="CORREOS"),
     Var("ATENEA_USUARIOS_PESTANA", G4, "Pestaña de usuarios de la vista Atenea (en la DB Formalización)", "atenea",
         "usuarios_pestana", vista="atenea", defecto="USUARIOS STREAMLIT"),
     Var("TCF10_CACHE_MINUTOS", G5, "Minutos que se guardan en memoria los datos leídos", "tcf10", "cache_minutos",
