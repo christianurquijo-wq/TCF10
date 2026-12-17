@@ -968,7 +968,7 @@ def contacto(base: pd.DataFrame, corte: pd.Timestamp) -> tuple[pd.DataFrame, pd.
     return ll.reset_index(drop=True), K.preparar_mensajes(ms, ids), aviso
 
 
-@st.cache_data(ttl=TTL, show_spinner="Leyendo el registro de correos…")
+@st.cache_data(ttl=min(TTL, 3600), show_spinner="Leyendo el registro de correos…")
 def _correos_crudos(sheet_id: str, pestana: str) -> pd.DataFrame:
     import gspread
     from gspread.utils import ValueRenderOption
@@ -1202,5 +1202,5 @@ def _completar_grupo(benef: pd.DataFrame, avance: pd.DataFrame) -> pd.DataFrame:
 
 def refrescar() -> None:
     for f in (_leer_sheet, _sis_sheet, _formalizacion_cruda, _base_formalizacion, identidades, _asignacion,
-              _seguimiento, _incentivos, _analisis):
+              _seguimiento, _incentivos, _analisis, _correos_crudos):
         f.clear()
