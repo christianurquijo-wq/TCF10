@@ -256,14 +256,32 @@ def estado_enfoque(df: pd.DataFrame) -> pd.Series:
         default=ESTADOS_ENFOQUE[5]), index=df.index)
 
 
-def enfoque(df: pd.DataFrame) -> pd.DataFrame:
-    if "discapacidad" not in df:
-        return pd.DataFrame()
+SIN_DISCAPACIDAD = "Sin discapacidad registrada"
+POBLACION_DISCAPACIDAD, POBLACION_SDIS = "Personas con discapacidad", "Casos especiales SDIS"
+
+
+def tipo_enfoque(df: pd.DataFrame) -> pd.Series:
+    tipo = df.get("tipo_discapacidad", pd.Series("Sin dato", index=df.index)).map(tipo_limpio)
+    disc = df.get("discapacidad", pd.Series("", index=df.index)).astype(str).eq("Sí")
+    return tipo.where(disc, SIN_DISCAPACIDAD)
+
+
+def poblacion_enfoque(df: pd.DataFrame, poblacion: str = POBLACION_DISCAPACIDAD) -> pd.DataFrame:
     sub = _base(df)
-    sub = sub[sub["discapacidad"].astype(str).eq("Sí")]
+    if poblacion == POBLACION_SDIS:
+        return sub[sub["caso_sdis"].fillna(False).astype(bool)] if "caso_sdis" in sub else sub.iloc[0:0]
+    if "discapacidad" not in sub:
+        return sub.iloc[0:0]
+    return sub[sub["discapacidad"].astype(str).eq("Sí")]
+
+
+def enfoque(df: pd.DataFrame, poblacion: str = POBLACION_DISCAPACIDAD) -> pd.DataFrame:
+    if "discapacidad" not in df and poblacion == POBLACION_DISCAPACIDAD:
+        return pd.DataFrame()
+    sub = poblacion_enfoque(df, poblacion)
     if sub.empty:
         return pd.DataFrame()
-    tipo = sub.get("tipo_discapacidad", pd.Series("Sin dato", index=sub.index)).map(tipo_limpio)
+    tipo = tipo_enfoque(sub)
     filas = []
     for t, g in sub.groupby(tipo):
         filas.append({"tipo": t, "personas": len(g), "activos": int(g["activo"].sum()),

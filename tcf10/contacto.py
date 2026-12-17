@@ -204,7 +204,8 @@ def tabla_por(pp: pd.DataFrame, base: pd.DataFrame, por: list[str], orden: list 
     tot["% exitosas"] = round(tot["Llamadas exitosas"] / tot["Llamadas intentadas"] * 100, 1) \
         if tot["Llamadas intentadas"] else None
     return pd.concat([t, pd.DataFrame([tot])], ignore_index=True).rename(columns={
-        "cohorte": "Cohorte", "grupo": "Grupo", "nivel_estrategia": "Nivel de riesgo (7.9)"})
+        "cohorte": "Cohorte", "grupo": "Grupo", "nivel_estrategia": "Nivel de riesgo (7.9)",
+        "tipo": "Tipo de discapacidad"})
 
 
 def duracion(seg) -> str:

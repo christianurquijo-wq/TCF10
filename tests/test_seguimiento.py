@@ -114,3 +114,26 @@ def test_fila_sin_id_sis_se_ubica_por_documento():
                         "abandono_confirmado": [True, False], "seg_faltante": ["", ""]})
     b = S.unir(benef, seg)
     assert list(b["abandono_confirmado"]) == [True, False]
+
+
+def test_caso_especial_sdis_en_columna_az_sin_encabezado():
+    def fila(ident, estado, sdis):
+        r = ["", "", ident, "", "", "", "", estado, "", ""] + [""] * (S.COLUMNA_SDIS - 10 + 1)
+        r[S.COLUMNA_SDIS] = sdis
+        return r
+    hoja = [[""] * len(ENC), [""] * len(ENC), ENC,
+            fila("90", "Activo", "Caso especial SDIS"), fila("91", "Activo", ""),
+            fila("92", "Activo", ""), fila("92", "", "caso especial sdis ")]
+    seg = S.leer(hoja).set_index("id_sis")
+    assert bool(seg.at[90, "caso_sdis"]) and not bool(seg.at[91, "caso_sdis"]) and bool(seg.at[92, "caso_sdis"])
+
+
+def test_caso_especial_sdis_por_encabezado_y_union():
+    enc = ENC + ["Caso especial SDIS"]
+    hoja = [[""] * len(enc), [""] * len(enc), enc,
+            ["", "", "10", "", "", "", "", "Activo", "", "", "Caso especial SDIS"],
+            ["", "", "11", "", "", "", "", "Activo", "", "", ""]]
+    seg = S.leer(hoja)
+    benef = pd.DataFrame({"id_sis": [10, 11, 12]})
+    b = S.unir(benef, seg)
+    assert list(b["caso_sdis"]) == [True, False, False]

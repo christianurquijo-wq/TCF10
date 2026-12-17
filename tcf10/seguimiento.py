@@ -14,8 +14,14 @@ _CANONICO = {"activo": ACTIVO, "matricula no exitosa": MATRICULA_NO_EXITOSA, "re
 COLUMNAS = {"id_sis": ["ID SIS"], "seg_estado": ["Estado"], "seg_motivo": ["Motivo desercion", "Motivo deserción"],
             "seg_coherencia": ["Coherencia del motivo"], "seg_gestor": ["Gestor a cargo"],
             "seg_fecha": ["Fecha deserción", "Fecha desercion", "Fecha de deserción", "Fecha de abandono"],
-            "seg_documento": ["Numero de documento", "Número de documento", "NUMERO_DOCUMENTO", "Documento"]}
-OPCIONALES = ("seg_gestor", "seg_fecha", "seg_documento")
+            "seg_documento": ["Numero de documento", "Número de documento", "NUMERO_DOCUMENTO", "Documento"],
+            "caso_sdis": ["Caso especial SDIS", "Casos especiales SDIS", "Caso especial", "Casos especiales"]}
+OPCIONALES = ("seg_gestor", "seg_fecha", "seg_documento", "caso_sdis")
+COLUMNA_SDIS = 51
+
+
+def es_sdis(v) -> bool:
+    return "sdis" in _plano(v) if not _vacio(v) else False
 _MESES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9, "set": 9,
           "oct": 10, "nov": 11, "dic": 12}
 _URL = re.compile(r"https?://[^\s,;)\]]+")
@@ -61,6 +67,8 @@ def leer(valores: list[list], enlaces: dict[int, list[str]] | None = None) -> pd
         if idx is None and interno not in OPCIONALES:
             raise FaltaEstructura(f"Falta la columna «{alias[0]}» en «SEGUIMIENTO GENERAL».")
         pos[interno] = idx
+    if pos.get("caso_sdis") is None and any(len(r) > COLUMNA_SDIS for r in valores[fila + 1:]):
+        pos["caso_sdis"] = COLUMNA_SDIS
     filas = []
     enlaces = enlaces or {}
     for n, r in enumerate(valores[fila + 1:], start=fila + 1):
@@ -78,12 +86,14 @@ def leer(valores: list[list], enlaces: dict[int, list[str]] | None = None) -> pd
                       "seg_coherencia": None if _vacio(celda("seg_coherencia")) else str(celda("seg_coherencia")).strip(),
                       "seg_gestor": None if _vacio(celda("seg_gestor")) else str(celda("seg_gestor")).strip(),
                       "seg_fecha": _fecha(celda("seg_fecha")),
-                      "seg_enlaces": list(dict.fromkeys(enlaces.get(n) or urls(celda("seg_coherencia"))))})
+                      "seg_enlaces": list(dict.fromkeys(enlaces.get(n) or urls(celda("seg_coherencia")))),
+                      "caso_sdis": es_sdis(celda("caso_sdis"))})
     cols = ["id_sis", "seg_documento", "seg_estado", "seg_motivo", "seg_coherencia", "seg_gestor", "seg_fecha",
-            "seg_enlaces"]
+            "seg_enlaces", "caso_sdis"]
     df = pd.DataFrame(filas, columns=cols)
     df["id_sis"] = df["id_sis"].astype("Int64")
     df["_clave"] = [f"id{int(i)}" if pd.notna(i) else f"doc{d}" for i, d in zip(df["id_sis"], df["seg_documento"])]
+    df["caso_sdis"] = df.groupby("_clave")["caso_sdis"].transform("any").astype(bool)
     df["_con_estado"] = df["seg_estado"].notna()
     df = (df.reset_index().sort_values(["_clave", "_con_estado", "index"])
           .drop_duplicates("_clave", keep="last").drop(columns=["index", "_con_estado", "_clave"])
@@ -178,6 +188,8 @@ def unir(benef: pd.DataFrame, seg: pd.DataFrame) -> pd.DataFrame:
         b[c] = [s.at[int(i), c] if pd.notna(i) and int(i) in s.index else None for i in ids]
     b["abandono_confirmado"] = [v is True or (hasattr(v, "dtype") and bool(v)) for v in b["abandono_confirmado"]]
     b["seg_faltante"] = b["seg_faltante"].fillna("")
+    if "caso_sdis" in b:
+        b["caso_sdis"] = b["caso_sdis"].fillna(False).astype(bool)
     b["seg_en_hoja"] = [pd.notna(i) and int(i) in s.index for i in ids]
     b["seg_disponible"] = True
     return b

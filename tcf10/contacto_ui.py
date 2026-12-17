@@ -16,10 +16,17 @@ def _datos(base_todos: pd.DataFrame, corte: pd.Timestamp):
         return None
 
 
-def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, atenea: bool, clave: str) -> None:
+POR_GRUPO = ("Por cohorte y grupo", ["cohorte", "grupo"], None)
+POR_NIVEL = ("Por nivel de riesgo (Estrategia 7.9) · en formación con el grupo en curso", ["nivel_estrategia"],
+             list(C.NIVELES_ESTRATEGIA))
+
+
+def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, atenea: bool, clave: str,
+            tablas: list[tuple[str, list[str], list | None]] | None = None, descargar: bool = True,
+            nota_personas: str = "formalizados") -> dict[str, pd.DataFrame]:
     r = _datos(base_todos, corte)
     if r is None:
-        return
+        return {}
     ll, ms, aviso = r
     form = df[df["enrolado"]] if "enrolado" in df else df
     pp = K.por_persona(ll, ms, form["id_sis"])
@@ -33,7 +40,7 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
          f"{ui.num(t['msj_participante'])} de participantes · {ui.num(t['msj_equipo'])} respuestas del equipo · "
          f"{ui.num(t['msj_plantilla'])} plantillas", "celeste"),
         ("Participantes contactados", ui.num(t["contactadas"]),
-         f"{ui.pct(t['pct_contactadas'])} de {ui.num(t['personas'])} formalizados", "noche"),
+         f"{ui.pct(t['pct_contactadas'])} de {ui.num(t['personas'])} {nota_personas}", "noche"),
     ]
     if atenea:
         from vista_atenea import estilo
@@ -51,23 +58,30 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
                "formalización). Exitosa = 10 s o más de conversación. Varios registros de la misma sesión de la central cuentan como una llamada. Contactado = al menos una llamada "
                "exitosa o un mensaje que no sea plantilla automática (del participante o respuesta del equipo)." + (f" {aviso}" if aviso else ""))
 
-    izq, der = st.columns([1, 1.4], gap="large")
-    with izq:
-        st.markdown("**Por nivel de riesgo (Estrategia 7.9)** · en formación con el grupo en curso")
-        sub = form[form["nivel_estrategia"].notna()] if "nivel_estrategia" in form else form.iloc[0:0]
-        if len(sub):
-            tn = K.tabla_por(pp, sub, ["nivel_estrategia"], list(C.NIVELES_ESTRATEGIA))
-            st.dataframe(tn, hide_index=True, width="stretch", column_config=_formato())
-        else:
-            st.caption("Nadie en formación con el grupo en curso con estos filtros.")
-    with der:
-        st.markdown("**Por cohorte y grupo**")
-        tg = K.tabla_por(pp, form, ["cohorte", "grupo"])
-        st.dataframe(tg, hide_index=True, width="stretch", height=360, column_config=_formato())
-    _descarga(tg, atenea, clave)
+    tablas = tablas or [POR_NIVEL, POR_GRUPO]
+    salida: dict[str, pd.DataFrame] = {}
+    anchos = [1, 1.4] if len(tablas) == 2 else [1] * len(tablas)
+    for col, (titulo, por, orden) in zip(st.columns(anchos, gap="large"), tablas):
+        with col:
+            negrita, _, resto = titulo.partition(" · ")
+            st.markdown(f"**{negrita}**" + (f" · {resto}" if resto else ""))
+            sub = form
+            if por == ["nivel_estrategia"]:
+                sub = form[form["nivel_estrategia"].notna()] if "nivel_estrategia" in form else form.iloc[0:0]
+            if not len(sub) or any(c not in sub for c in por):
+                st.caption("Nadie en formación con el grupo en curso con estos filtros." if por == ["nivel_estrategia"]
+                           else "Sin personas con estos filtros.")
+                continue
+            t_ = K.tabla_por(pp, sub, por, orden)
+            st.dataframe(t_, hide_index=True, width="stretch", height=360 if len(t_) > 9 else "auto",
+                         column_config=_formato())
+            salida[negrita] = t_
+    if descargar and salida:
+        _descarga(salida.get(POR_GRUPO[0], next(iter(salida.values()))), atenea, clave)
     if not atenea:
         st.divider()
         participantes(form, pp, clave)
+    return salida
 
 
 COLS_PARTICIPANTES = {

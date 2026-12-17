@@ -100,7 +100,7 @@ def test_perfil_atenea_no_expone_datos_privados():
     privados = Q.PRIVADOS_ATENEA
     assert not privados & set(p.columnas_lista) and not privados & set(p.columnas_base)
     assert not privados & {c for c, _ in p.filtros_cat}
-    assert {k for k, _ in p.filtros_bool} <= {"sin_plataforma"}
+    assert {k for k, _ in p.filtros_bool} <= {"sin_plataforma", "caso_sdis"}
     for a in p.atajos:
         assert not privados & set(a.columnas), a.clave
         assert not privados & set(a.filtros.cat), a.clave
@@ -156,3 +156,10 @@ def test_constructor_interno_con_contacto():
     a = Q.ATENEA
     assert "estado_contacto" not in {c for c, _ in a.filtros_cat} and "estado_contacto" not in a.col_distribucion
     assert not {"contactado", "con_llamada_exitosa"} & {k for k, _ in a.filtros_bool}
+
+
+def test_caso_sdis_es_filtro_sensible_en_ambos_perfiles():
+    from tcf10 import consultas as Q
+    assert Q.Filtros(si={"caso_sdis": True}).sensible()
+    assert not Q.Filtros(si={"sin_plataforma": True}).sensible()
+    assert "caso_sdis" in dict(Q.INTERNA.filtros_bool) and "caso_sdis" in dict(Q.ATENEA.filtros_bool)

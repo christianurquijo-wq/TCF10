@@ -331,7 +331,8 @@ def _resultado(tipo: str, df: pd.DataFrame, f: Q.Filtros, corte: pd.Timestamp, c
     filtros_txt = Q.describir(f)
     personales = tipo in ("lista", "faltas")
     if personales and f.sensible():
-        st.warning("Discapacidad es un dato sensible: con ese filtro solo se permiten cifras agregadas. Usa "
+        st.warning("Discapacidad y caso especial SDIS son datos sensibles: con ese filtro solo se permiten cifras "
+                   "agregadas. Usa "
                    "«Tabla resumen» o «Distribución» en el Constructor.", icon=":material/lock:")
         return
     st.divider()

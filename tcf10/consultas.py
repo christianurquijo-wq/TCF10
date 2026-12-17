@@ -9,6 +9,7 @@ from tcf10 import config as C
 
 MIN_CELDA_SENSIBLE = C.MINIMO_CONTEO_SENSIBLE
 SENSIBLES = ("discapacidad", "tipo_discapacidad")
+SENSIBLES_BOOL = ("caso_sdis",)
 
 CAMPOS = {
     "documento": "Documento", "tipo_documento": "Tipo de documento", "nombre_completo": "Nombre",
@@ -52,7 +53,8 @@ FILTROS_BOOL = [("critico", "Caso crítico"), ("sin_plataforma", f"Sin uso de pl
                 ("no_alcanza", "No alcanza el 70 %"), ("critico_feedback", "Atrasado en Feedbacks"),
                 ("sin_sis", "Sin usuario en el SIS"),
                 ("sin_contacto", "Sin contacto (ni llamada exitosa ni mensaje)"), ("contactado", "Contactado"),
-                ("con_llamada_exitosa", "Con llamada exitosa")]
+                ("con_llamada_exitosa", "Con llamada exitosa"),
+                ("caso_sdis", "Caso especial SDIS")]
 FILTROS_RANGO = [("horas_validas", "Horas completadas", 0.0, float(C.HORAS_TOTALES)),
                  ("horas_sinc_val", "Horas en clases", 0.0, float(C.HORAS_SINCRONICAS)),
                  ("horas_asinc_val", "Horas en plataforma", 0.0, float(C.HORAS_ASINCRONICAS)),
@@ -96,7 +98,7 @@ class Filtros:
     fecha: dict[str, tuple[str, object]] = field(default_factory=dict)
 
     def sensible(self) -> bool:
-        return any(self.cat.get(c) for c in SENSIBLES)
+        return any(self.cat.get(c) for c in SENSIBLES) or any(self.si.get(c) is not None for c in SENSIBLES_BOOL)
 
 
 def preparar_base(df: pd.DataFrame) -> pd.DataFrame:
@@ -478,7 +480,7 @@ ATENEA = Perfil(
     "atenea", _COLS_AT, _BASE_AT, _CONTACTO_AT,
     [(c, e) for c, e in FILTROS_CAT if c not in PRIVADOS_ATENEA | SIN_AGRUPAR_ATENEA]
     + [("nivel_estrategia", "Nivel de riesgo (7.9)")],
-    [(k, e) for k, e in FILTROS_BOOL if k == "sin_plataforma"],
+    [(k, e) for k, e in FILTROS_BOOL if k in ("sin_plataforma", "caso_sdis")],
     [r for r in FILTROS_RANGO if r[0] in _COLS_AT],
     [f for f in FILTROS_FECHA if f[0] not in PRIVADOS_ATENEA],
     [k for k in POR_RESUMEN if k not in SIN_AGRUPAR_ATENEA],

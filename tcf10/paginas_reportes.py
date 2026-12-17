@@ -322,32 +322,51 @@ def _barrera_conectividad(df: pd.DataFrame) -> pd.Series:
         return pd.Series("", index=df.index)
 
 
+def _base_contacto(atenea: bool) -> pd.DataFrame:
+    if atenea:
+        from vista_atenea import comun
+        return comun.todos()
+    return ui.datos()
+
+
 def enfoque(atenea: bool) -> None:
-    _titulo("Enfoque diferencial", "Personas con discapacidad: avance, nivel de riesgo, barreras y alertas de rezago "
-            "(Estrategia 7.10, 7.14 y 8.6). " + ("Información agregada, sin datos por persona."
-                                                 if atenea else "Vista interna nominal: dato sensible."), atenea)
+    _titulo("Enfoque diferencial", "Personas con discapacidad y casos especiales de la SDIS: avance, nivel de riesgo, "
+            "barreras, contacto y alertas de rezago (Estrategia 7.10, 7.14 y 8.6). "
+            + ("Información agregada, sin datos por persona." if atenea else "Vista interna nominal: dato sensible."),
+            atenea)
     df, hoy = U.contexto(atenea, "renf")
     ahora = U.base(hoy, df)
-    if "discapacidad" not in ahora:
+    hay_sdis = "caso_sdis" in ahora
+    pob = st.segmented_control("Población", [R.POBLACION_DISCAPACIDAD, R.POBLACION_SDIS],
+                               default=R.POBLACION_DISCAPACIDAD, key=f"renf_pob_{atenea}") \
+        or R.POBLACION_DISCAPACIDAD
+    sdis = pob == R.POBLACION_SDIS
+    if sdis and not hay_sdis:
+        st.info("El seguimiento interno no está disponible o no trae la columna de casos especiales SDIS.",
+                icon=":material/info:")
+        return
+    if not sdis and "discapacidad" not in ahora:
         st.info("La base no trae la caracterización de discapacidad.", icon=":material/info:")
         return
-    todas = R._base(ahora)
-    todas = todas[todas["discapacidad"].astype(str).eq("Sí")].copy()
-    todas["tipo"] = todas.get("tipo_discapacidad", pd.Series("Sin dato", index=todas.index)).map(R.tipo_limpio)
+    todas = R.poblacion_enfoque(ahora, pob).copy()
+    todas["tipo"] = R.tipo_enfoque(todas)
     if todas.empty:
-        st.info("Sin personas con discapacidad registrada en este filtro.", icon=":material/info:")
+        st.info("Sin casos especiales SDIS en este filtro." if sdis
+                else "Sin personas con discapacidad registrada en este filtro.", icon=":material/info:")
         return
+    if sdis:
+        st.caption("Casos especiales SDIS = marcados «Caso especial SDIS» en el seguimiento interno (enrolados con el "
+                   "grupo iniciado), tengan o no discapacidad registrada.")
     tipos = todas["tipo"].value_counts().index.tolist()
-    elegido = st.pills("Tipo de discapacidad", ["Todos", *tipos], default="Todos", key=f"renf_tipo_{atenea}") \
+    elegido = st.pills("Tipo de discapacidad", ["Todos", *tipos], default="Todos", key=f"renf_tipo_{atenea}_{sdis}") \
         or "Todos"
     disc = todas if elegido == "Todos" else todas[todas["tipo"].eq(elegido)]
     total = len(disc)
     rez = disc[R.rezago(disc)]
     cols = st.columns(5)
     nt = (lambda v, d=total: f"{ui.pct(v / d if d else None)} de {ui.num(d)}")
-    U.kpi(cols[0], "Con discapacidad", ui.num(total), "enroladas" + ("" if elegido == "Todos"
-                                                                              else f" · {elegido}"),
-          atenea, "noche", ui.NOCHE)
+    U.kpi(cols[0], "Casos especiales SDIS" if sdis else "Con discapacidad", ui.num(total),
+          "enrolados" + ("" if elegido == "Todos" else f" · {elegido}"), atenea, "noche", ui.NOCHE)
     U.kpi(cols[1], "Activas", ui.num(int(disc["activo"].sum())), nt(int(disc["activo"].sum())), atenea, "azul",
           ui.AZUL)
     U.kpi(cols[2], "En ritmo", ui.num(int(disc["en_ritmo"].sum())), "ICP ≥ 60 % · " + nt(int(disc["en_ritmo"].sum())),
@@ -372,7 +391,14 @@ def enfoque(atenea: bool) -> None:
     est_tipo = U.barra_estados(todas, atenea, por="tipo")
 
     U.seccion("Por tipo de discapacidad", atenea)
-    enf = U.enfoque_agregado(ahora, atenea)
+    enf = U.enfoque_agregado(ahora, atenea, pob)
+
+    U.seccion("Contacto con los participantes (llamadas y mensajes)", atenea)
+    from tcf10 import contacto_ui as CU
+    contacto = CU.resumen(disc, _base_contacto(atenea), hoy, atenea, f"renf_{atenea}_{sdis}",
+                          tablas=[("Por tipo de discapacidad", ["tipo"], tipos), CU.POR_NIVEL], descargar=False,
+                          nota_personas="casos SDIS" if sdis else "personas con discapacidad")
+
     nominal = pd.DataFrame()
     if not atenea and total:
         U.seccion("Alertas de rezago: prioridad para el gestor", atenea)
@@ -381,25 +407,32 @@ def enfoque(atenea: bool) -> None:
         nominal = pd.DataFrame({
             "ID SIS": disc["id_sis"].where(disc["id_sis"] > 0),
             "Estudiante": ui.nombres(disc),
-            "Tipo de discapacidad": disc["tipo"], "Cohorte": disc["cohorte"], "Grupo": disc["grupo"],
+            "Tipo de discapacidad": disc["tipo"],
+            "Caso especial SDIS": disc["caso_sdis"].map({True: "Sí", False: "No"}) if hay_sdis else "",
+            "Cohorte": disc["cohorte"], "Grupo": disc["grupo"],
             "Gestor": disc.get("gestor"), "Estado": R.estado_enfoque(disc), "Estado de formación":
                 disc["estado_reporte"], "ICP": disc["icp"], "Horas": disc["horas_validas"].round(1),
             "Nivel 7.9": disc.get("nivel_estrategia"), "Por qué": disc.get("criterio_estrategia"),
             "Días sin conexión": disc.get("dias_sin_conexion"), "Barrera de conectividad": b,
             "Rezago": disc.index.isin(rez.index)})
+        if not hay_sdis:
+            nominal = nominal.drop(columns="Caso especial SDIS")
         U.tabla(nominal[nominal["Rezago"]].drop(columns="Rezago").sort_values("ICP"),
                 {"ICP": st.column_config.NumberColumn(format="percent")}, 360)
-        U.seccion("Todas las personas con discapacidad", atenea)
+        U.seccion("Todos los casos especiales SDIS" if sdis else "Todas las personas con discapacidad", atenea)
         U.tabla(nominal.sort_values(["Rezago", "ICP"], ascending=[False, True]),
                 {"ICP": st.column_config.NumberColumn(format="percent")}, 420)
     U.seccion("Ajustes razonables implementados", atenea)
     st.caption("Sin fuente todavía: se completa con el registro de ajustes (necesidad, ajuste, responsable, fecha de "
                "implementación y verificación).")
     hojas = {"Embudo": emb, "Estados": est_total, "Estados por tipo": est_tipo, "Por tipo": enf}
+    hojas.update({("Contacto por tipo" if "tipo" in k.lower() else "Contacto por nivel 7.9"): v
+                  for k, v in contacto.items()})
     if not atenea:
         hojas["Personas"] = nominal
-    U.descarga(hojas, f"TCF10 · Enfoque diferencial al {hoy:%d/%m/%Y}", f"TCF10_enfoque_diferencial_{hoy:%Y%m%d}.xlsx",
-               atenea, f"dl_renf_{atenea}")
+    sufijo = "_sdis" if sdis else ""
+    U.descarga(hojas, f"TCF10 · Enfoque diferencial{' · casos SDIS' if sdis else ''} al {hoy:%d/%m/%Y}",
+               f"TCF10_enfoque_diferencial{sufijo}_{hoy:%Y%m%d}.xlsx", atenea, f"dl_renf_{atenea}")
 
 
 def uso(atenea: bool) -> None:

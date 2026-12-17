@@ -118,3 +118,15 @@ def test_nombres_completos_en_lugar_de_iniciales(monkeypatch):
     monkeypatch.setattr(data, "identidades", lambda: ident)
     df = pd.DataFrame({"huella": huella(pd.Series(["1", "2", "3"])), "nombre": ["A.P.", "B.C.", "C.D."]})
     assert list(ui.nombres(df)) == ["Ana Pérez", "B.C.", "C.D."]
+
+
+def test_poblacion_enfoque_discapacidad_y_sdis():
+    from tcf10 import reportes as R
+    df = pd.DataFrame({"enrolado": [True, True, True, False], "cohorte_iniciada": [True] * 4,
+                       "discapacidad": ["Sí", "No", "Sí", "Sí"], "tipo_discapacidad": ["visual", "", "fisica", ""],
+                       "caso_sdis": [False, True, True, True]})
+    assert list(R.poblacion_enfoque(df).index) == [0, 2]
+    sd = R.poblacion_enfoque(df, R.POBLACION_SDIS)
+    assert list(sd.index) == [1, 2]
+    assert list(R.tipo_enfoque(sd)) == [R.SIN_DISCAPACIDAD, R.tipo_limpio("fisica")]
+    assert R.poblacion_enfoque(df.drop(columns="caso_sdis"), R.POBLACION_SDIS).empty

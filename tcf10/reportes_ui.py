@@ -241,10 +241,11 @@ def bloque_indicadores(i: dict, previo: dict | None, atenea: bool, clave: str) -
         (f" · {delta(i['abandonos'], previo['abandonos'])}" if previo else ""), atenea, "naranja", ui.NARANJA)
 
 
-def enfoque_agregado(df: pd.DataFrame, atenea: bool) -> pd.DataFrame:
-    t = R.enfoque(df)
+def enfoque_agregado(df: pd.DataFrame, atenea: bool, poblacion: str = R.POBLACION_DISCAPACIDAD) -> pd.DataFrame:
+    t = R.enfoque(df, poblacion)
     if t.empty:
-        st.caption("Sin personas con discapacidad registrada en este filtro.")
+        st.caption("Sin personas con discapacidad registrada en este filtro." if poblacion == R.POBLACION_DISCAPACIDAD
+                   else "Sin casos especiales SDIS en este filtro.")
         return t
     t = R.enmascarar(t, ["personas", "activos", "en_ritmo", "aprobados", "abandonos", "nivel_alto", "nivel_medio"])
     vista = t.assign(

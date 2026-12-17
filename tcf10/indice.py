@@ -71,7 +71,7 @@ PAGINAS: dict[str, Pagina] = {p.url: p for p in [
            "Embudo, retención por semana, tasas por ruta y nivel, causas y abandonos.", None,
            ("interno-avance", "interno-cortes-seguimiento", "interno-metas")),
     Pagina("interno-enfoque-diferencial", "tablero/16_Enfoque_diferencial.py", "Enfoque diferencial", "interna",
-           "Personas con discapacidad: avance, riesgo, barreras y rezago.", None,
+           "Personas con discapacidad y casos especiales SDIS: avance, riesgo, barreras, contacto y rezago.", None,
            ("interno-estrategias", "interno-anexo-mensual")),
     Pagina("interno-uso-plataforma", "tablero/17_Uso_plataforma.py", "Uso de la plataforma", "interna",
            "Activos por día, semana o mes.", None, ("interno-asistencia", "interno-permanencia")),
@@ -108,7 +108,8 @@ PAGINAS: dict[str, Pagina] = {p.url: p for p in [
     Pagina("permanencia", "vista_atenea/r15_Permanencia.py", "Permanencia", "atenea",
            "Embudo, retención por semana, tasas, causas y abandonos.", None, ("resumen", "cortes-seguimiento")),
     Pagina("enfoque-diferencial", "vista_atenea/r16_Enfoque_diferencial.py", "Enfoque diferencial", "atenea",
-           "Personas con discapacidad, en agregado.", None, ("estrategias", "anexo-mensual")),
+           "Personas con discapacidad y casos especiales SDIS, en agregado (con contacto).", None,
+           ("estrategias", "anexo-mensual")),
     Pagina("uso-plataforma", "vista_atenea/r17_Uso_plataforma.py", "Uso de la plataforma", "atenea",
            "Activos por día, semana o mes.", None, ("asistencia", "permanencia")),
     Pagina("grupos-docentes", "vista_atenea/r18_Grupos_docentes.py", "Grupos y docentes", "atenea",
@@ -217,6 +218,14 @@ def _reportes(v: str) -> list[Entrada]:
            "Estrategia 7.10 y 7.14 (R79)", None, "discapacidad"),
         _e(enf, "Por tipo de discapacidad", T, "Avance, en ritmo, niveles y abandonos por tipo.", "Estrategia 7.10",
            None, "discapacidad tipo"),
+        _e(enf, "Casos especiales SDIS", H, "Botón «Población»: cambia toda la página (cifras, estados, contacto, tablas "
+           "y Excel) a los marcados «Caso especial SDIS» en el seguimiento interno (columna AZ), con o sin "
+           "discapacidad.", "Estrategia 7.10 · enfoque diferencial", None, "sdis caso especial secretaria integracion"),
+        _e(enf, "Contacto: llamadas y mensajes de la población", I,
+           "Las tarjetas de contactabilidad de Estrategias (llamadas intentadas y exitosas, tiempo, mensajes, "
+           "contactados) con tablas por tipo de discapacidad y por nivel 7.9"
+           + (" y la tabla por participante (sin bitácora)." if interna else "; solo agregado."),
+           "Estrategia 7.16 · contactabilidad (R86)", None, "llamadas mensajes contacto discapacidad sdis"),
         *([_e(enf, "Alertas de rezago de personas con discapacidad", L,
               "Nivel 7.9 alto/medio o ICP < 60 %: prioridad para el gestor; con barrera de conectividad.",
               "Estrategia 7.14 y 8.6 (R57)", None, "discapacidad rezago alerta"),
