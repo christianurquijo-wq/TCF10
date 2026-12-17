@@ -186,3 +186,12 @@ def test_sin_correos_no_cambia_nada():
     pp = K.por_persona(_ll(), _ms(), [1, 2, 3, 4, 5])
     assert (pp["correos"] == 0).all() and (pp["correo_rebote"] == 0).all()
     assert K.correos_por_participante(pd.DataFrame(), pd.DataFrame({"id_sis": [1], "correo": ["a@b.co"]})).empty
+
+
+def test_totales_correos_cuenta_correos_distintos():
+    pc = pd.DataFrame({"id_sis": pd.array([1, 2, 3, 1, 2], dtype="Int64"), "fecha": pd.Timestamp("2026-12-01"),
+                       "clase": [K.C_ENVIO, K.C_ENVIO, K.C_ENVIO, K.C_PARTICIPANTE, K.C_REBOTE],
+                       "asunto": "", "quien": "", "message_id": ["<masivo>", "<masivo>", "<masivo>", "<p1>", "<r>"]})
+    t = K.totales_correos(pc, [1, 2, 3])
+    assert t == {"correos": 2, "de_participantes": 1, "respuestas": 0, "envios": 1, "entregas": 3, "con_rebote": 1}
+    assert K.totales_correos(pc, [3])["correos"] == 1 and K.totales_correos(None, [1])["correos"] == 0

@@ -33,6 +33,7 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
     form = df[df["enrolado"]] if "enrolado" in df else df
     pp = K.por_persona(ll, ms, form["id_sis"], co)
     t = K.totales(pp)
+    tc = K.totales_correos(co, form["id_sis"])
     tarjetas = [
         ("Llamadas intentadas", ui.num(t["llamadas"]), f"a {ui.num(t['con_llamada'])} participantes", "noche"),
         ("Llamadas exitosas", ui.num(t["exitosas"]), f"{ui.pct(t['pct_exito'])} de las intentadas", "azul"),
@@ -43,7 +44,7 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
          f"{ui.num(t['msj_plantilla'])} plantillas", "celeste"),
         ("Correos", ui.num(t["correos"]),
          f"{ui.num(t['correo_participante'])} de participantes · {ui.num(t['correo_respuesta'])} respuestas · "
-         f"{ui.num(t['correo_envio'])} envíos · {ui.num(t['con_rebote'])} con correo rebotado", "naranja"),
+         f"{ui.num(t['correo_envio'])} envíos · {ui.num(t['con_rebote'])} con rebote", "naranja"),
         ("Participantes contactados", ui.num(t["contactadas"]),
          f"{ui.pct(t['pct_contactadas'])} de {ui.num(t['personas'])} {nota_personas}", "noche"),
     ]
@@ -62,7 +63,9 @@ def resumen(df: pd.DataFrame, base_todos: pd.DataFrame, corte: pd.Timestamp, ate
     st.caption("Todo el historial hasta el " + f"{pd.Timestamp(corte):%d/%m/%Y}" + " (incluye convocatoria y "
                "formalización). Exitosa = 10 s o más de conversación. Varios registros de la misma sesión de la central cuentan como una llamada. Contactado = al menos una llamada "
                "exitosa, un mensaje que no sea plantilla automática o un correo del participante o respuesta del "
-               "equipo por correo. Los envíos masivos por correo se cuentan pero no hacen «contactado»." + (f" {aviso}" if aviso else ""))
+               "equipo por correo. Los envíos masivos por correo se cuentan pero no hacen «contactado». «Correos» cuenta "
+               "por participante: un envío a varios destinatarios suma 1 a cada uno (intento de contacto por persona); "
+               "equivale a " + f"{ui.num(tc['correos'])} correos distintos del registro." + (f" {aviso}" if aviso else ""))
 
     tablas = tablas or [POR_NIVEL, POR_GRUPO]
     salida: dict[str, pd.DataFrame] = {}

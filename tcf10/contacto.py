@@ -276,6 +276,26 @@ def totales(pp: pd.DataFrame) -> dict:
             "con_llamada": int((pp["llamadas"] > 0).sum())}
 
 
+def totales_correos(co: pd.DataFrame | None, ids) -> dict:
+    vacio = {"correos": 0, "de_participantes": 0, "respuestas": 0, "envios": 0, "entregas": 0, "con_rebote": 0}
+    if co is None or co.empty:
+        return vacio
+    ids = set(pd.to_numeric(pd.Series(list(ids)), errors="coerce").dropna().astype(int))
+    c = co[co["id_sis"].isin(ids)]
+    if c.empty:
+        return vacio
+    clave = c["message_id"].astype(str).where(c["message_id"].astype(str).str.strip().ne(""),
+                                              c.index.astype(str))
+    c = c.assign(_k=clave)
+    utiles = c[c["clase"] != C_REBOTE]
+    return {"correos": int(utiles["_k"].nunique()),
+            "de_participantes": int(c.loc[c["clase"] == C_PARTICIPANTE, "_k"].nunique()),
+            "respuestas": int(c.loc[c["clase"] == C_RESPUESTA, "_k"].nunique()),
+            "envios": int(c.loc[c["clase"] == C_ENVIO, "_k"].nunique()),
+            "entregas": int((c["clase"] == C_ENVIO).sum()),
+            "con_rebote": int(c.loc[c["clase"] == C_REBOTE, "id_sis"].nunique())}
+
+
 def tabla_por(pp: pd.DataFrame, base: pd.DataFrame, por: list[str], orden: list | None = None) -> pd.DataFrame:
     b = base[["id_sis"] + por].copy()
     b["id_sis"] = pd.to_numeric(b["id_sis"], errors="coerce")

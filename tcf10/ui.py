@@ -84,6 +84,95 @@ h2, h3 {font-weight: 600;}
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"], [data-testid="stSidebar"] small {color:#B7D9E6 !important;}
 </style>
 """
+CSS_INTERNA = """
+<style>
+[data-testid="stAppViewContainer"] {background: linear-gradient(180deg, #E6EFF6 0, #F4F8FB 260px, #F7FAFC 100%);}
+[data-testid="stHeader"] {background: transparent;}
+.block-container {padding-top: 1.2rem;}
+/* encabezado de la página */
+.cabecera.compacta {background: linear-gradient(120deg, #141439 0%, #05247D 62%, #2051A0 100%); border: 0;
+  border-radius: 16px; padding: 18px 22px; margin-bottom: 14px; box-shadow: 0 6px 18px rgba(5,36,125,.18);
+  position: relative; overflow: hidden;}
+.cabecera.compacta::after {content: ""; position: absolute; right: -60px; top: -70px; width: 220px; height: 220px;
+  border-radius: 50%; background: radial-gradient(circle, rgba(239,111,24,.55) 0%, rgba(239,111,24,0) 70%);}
+.cabecera.compacta h1 {color: #FFFFFF; font-size: 1.85rem;}
+.cabecera.compacta .bajada {color: #D7E6F3; font-size: .98rem;}
+/* títulos de sección con acento */
+[data-testid="stMain"] h2, [data-testid="stMain"] h3 {border-left: 5px solid #E55B0E; padding-left: .55rem;}
+[data-testid="stMain"] .cabecera h1 {border-left: 0; padding-left: 0;}
+/* tarjetas: rellenas, mismo alto en la fila, título completo */
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) {align-items: stretch; margin-bottom: 8px;}
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) > div[data-testid="stColumn"] > div,
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) > div[data-testid="stColumn"] [data-testid="stVerticalBlock"],
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stElementContainer"]:has(.tarjeta),
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdown"]:has(.tarjeta),
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdownContainer"]:has(.tarjeta),
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdown"]:has(.tarjeta) > div {height: 100%;}
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) > div[data-testid="stColumn"] [data-testid="stElementContainer"]:has(.tarjeta) {
+  flex: 1 1 auto;}
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdown"]:has(.tarjeta),
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdown"]:has(.tarjeta) > div,
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdownContainer"]:has(.tarjeta) {
+  display: flex; flex-direction: column;}
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdown"]:has(.tarjeta) > div,
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) [data-testid="stMarkdownContainer"]:has(.tarjeta),
+div[data-testid="stHorizontalBlock"]:has(.tarjeta) .tarjeta.llena {flex: 1 1 auto;}
+.tarjeta.llena {border: 0; border-radius: 16px; padding: 16px 18px 14px; min-height: 148px; margin: 0;
+  display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 16px rgba(20,20,57,.16);
+  transition: transform .15s ease, box-shadow .15s ease; position: relative; overflow: hidden;}
+.tarjeta.llena:hover {transform: translateY(-2px); box-shadow: 0 10px 22px rgba(20,20,57,.22);}
+.tarjeta.llena::after {content: ""; position: absolute; right: -28px; bottom: -36px; width: 110px; height: 110px;
+  border-radius: 50%; background: rgba(255,255,255,.10);}
+.tarjeta.llena .t {font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  line-height: 1.2; min-height: 2.4em; margin: 0; opacity: .95; white-space: normal; overflow-wrap: anywhere;}
+.tarjeta.llena .valor {color: inherit !important; font-size: clamp(1.45rem, 2.1vw, 2.15rem); white-space: nowrap;}
+.tarjeta.llena .sub {color: inherit; opacity: .92; font-size: .82rem; line-height: 1.3;}
+.tarjeta.llena .valor.larga {font-size: clamp(1.15rem, 1.6vw, 1.6rem); white-space: normal;}
+.tarjeta.llena .barra {background: rgba(255,255,255,.28);}
+.tarjeta.llena .barra > i {background: #FFFFFF;}
+/* pestañas tipo píldora (Streamlit 1.5x: div[role=tab][data-testid=stTab]) */
+[data-testid="stTabs"] [role="tablist"] {gap: 8px; background: #FFFFFF; padding: 7px; border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(20,20,57,.10); flex-wrap: wrap; border: 0;}
+[data-testid="stTabs"] .react-aria-SelectionIndicator, [data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] {display: none !important;}
+[data-testid="stTab"], [data-testid="stTabs"] button[role="tab"] {background: #EAF2F9; border-radius: 10px;
+  padding: 9px 18px !important; height: auto; border: 1px solid #CFE0EE; cursor: pointer;
+  transition: background .15s ease, transform .15s ease;}
+[data-testid="stTab"] p, [data-testid="stTabs"] button[role="tab"] p {color: #05247D !important; font-weight: 700 !important;
+  font-size: .98rem !important; margin: 0;}
+[data-testid="stTab"]:hover {background: #D6E6F4; transform: translateY(-1px);}
+[data-testid="stTab"][aria-selected="true"], [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+  background: linear-gradient(120deg, #E55B0E, #EF6F18); border-color: #E55B0E;
+  box-shadow: 0 3px 10px rgba(229,91,14,.35);}
+[data-testid="stTab"][aria-selected="true"] p, [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p {
+  color: #FFFFFF !important;}
+/* botones */
+[data-testid="stBaseButton-primary"] {background: linear-gradient(120deg, #E55B0E, #EF6F18); border: 0;
+  box-shadow: 0 3px 10px rgba(229,91,14,.30);}
+[data-testid="stBaseButton-primary"]:hover {filter: brightness(1.06);}
+[data-testid="stBaseButton-secondary"], [data-testid="stDownloadButton"] button {border: 1.5px solid #2051A0;
+  color: #05247D; background: #FFFFFF; font-weight: 600;}
+[data-testid="stBaseButton-secondary"]:hover, [data-testid="stDownloadButton"] button:hover {background: #2051A0;
+  color: #FFFFFF; border-color: #2051A0;}
+[data-testid="stBaseButton-secondary"]:hover p, [data-testid="stDownloadButton"] button:hover p {color: #FFFFFF;}
+/* píldoras y controles segmentados */
+[data-testid="stBaseButton-pills"], [data-testid="stBaseButton-segmented_control"] {background: #FFFFFF;
+  border-color: #C9DAEA; color: #05247D;}
+[data-testid="stBaseButton-pillsActive"], [data-testid="stBaseButton-segmented_controlActive"] {background: #05247D;
+  border-color: #05247D; color: #FFFFFF;}
+[data-testid="stBaseButton-pillsActive"] p, [data-testid="stBaseButton-segmented_controlActive"] p {color: #FFFFFF;}
+/* bloques con borde, filtros y tablas */
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) {background: #FFFFFF;}
+.st-key-barra_filtros {background: #FFFFFF; border-radius: 14px; border-top: 4px solid #2051A0 !important;
+  box-shadow: 0 2px 8px rgba(20,20,57,.07);}
+[data-testid="stDataFrame"] {border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(20,20,57,.07);
+  background: #FFFFFF;}
+[data-testid="stExpander"] details {background: #FFFFFF; border-radius: 12px;}
+[data-testid="stAlert"] {border-radius: 12px;}
+</style>
+"""
+
+
 def _logo(blanco: bool = False) -> str:
     import base64
     from pathlib import Path
@@ -112,6 +201,7 @@ def chip_kuepa(texto: str = "Operado por") -> str:
 def inicio(titulo: str, subtitulo: str = "") -> None:
     st.markdown(CSS, unsafe_allow_html=True)
     if st.session_state.get("vista") == "interna":
+        st.markdown(CSS_INTERNA, unsafe_allow_html=True)
         st.markdown(f"<div class='cabecera compacta'><div><h1>{html.escape(titulo)}</h1>"
                     + (f"<div class='bajada'>{html.escape(subtitulo)}</div>" if subtitulo else "") + "</div></div>",
                     unsafe_allow_html=True)
@@ -186,7 +276,31 @@ def pill(texto: str, color: str) -> str:
     return f"<span class='pill' style='background:{color}'>{html.escape(texto)}</span>"
 
 
+def _luminancia(color: str) -> float:
+    try:
+        r, g, b = (int(color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return 0.0
+    return .2126 * r + .7152 * g + .0722 * b
+
+
+def _oscurecer(color: str, f: float = .72) -> str:
+    try:
+        r, g, b = (int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return color
+    return "#{:02X}{:02X}{:02X}".format(int(r * f), int(g * f), int(b * f))
+
+
 def tarjeta(titulo: str, valor: str, sub: str = "", color: str = AZUL, extra: str = "") -> None:
+    if st.session_state.get("vista") == "interna":
+        texto = "#FFFFFF" if _luminancia(color) < .62 else NOCHE
+        st.markdown(f"<div class='tarjeta llena' style='background:linear-gradient(135deg,{color} 0%,"
+                    f"{_oscurecer(color)} 100%);color:{texto}'><div class='t'>{html.escape(titulo)}</div>"
+                    f"<div class='valor{' larga' if len(re.sub(r'<[^>]+>', '', str(valor))) > 8 else ''}'>{valor}"
+                    f"</div><div class='sub'>{sub}</div>{extra}</div>",
+                    unsafe_allow_html=True)
+        return
     st.markdown(f"<div class='tarjeta'><h4>{html.escape(titulo)}</h4>"
                 f"<div class='valor' style='color:{color}'>{valor}</div>"
                 f"<div class='sub'>{sub}</div>{extra}</div>", unsafe_allow_html=True)
