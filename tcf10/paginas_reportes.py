@@ -127,7 +127,7 @@ def cortes(atenea: bool) -> None:
         ritmo = pd.DataFrame(filas)
         U.tabla(ritmo, {c: st.column_config.NumberColumn(format="percent") for c in
                         ("Línea base a la fecha", "Avance promedio (activos)", "ICP promedio (activos)", "% en ritmo")})
-        st.caption("Ritmo esperado = horas base acumuladas de las semanas cerradas del curso y nivel según «Líneas Base - "
+        st.caption("Ritmo esperado = horas base acumuladas de las semanas 1 a la del corte (incluida) del curso y nivel según «Líneas Base - "
                    "Detalle» de la cohorte ÷ 90 h (el mismo % esperado del ICP y de la DB Formación).")
 
     with pestanas[1]:

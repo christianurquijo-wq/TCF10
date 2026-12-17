@@ -37,7 +37,7 @@ def test_semana_del_plan_cierra_el_domingo_y_no_hay_semana_9():
     assert icp.semana_plan(ini, "2026-11-23") == 3
     assert icp.semana_plan(ini, "2027-01-02") == 8 and icp.semana_plan("2026-11-17", "2027-01-13") == 8
     assert icp.fin_semana(ini, 1) == pd.Timestamp("2026-11-15") and icp.fin_semana(ini, 3) == pd.Timestamp("2026-11-29")
-    assert [icp.semana_exigida(s) for s in (0, 1, 2, 3, 8)] == [0, 1, 1, 2, 7]
+    assert [icp.semana_exigida(s) for s in (0, 1, 2, 3, 4, 8)] == [0, 1, 2, 3, 4, 8]
 
 
 def test_columnas_icp_por_persona():
@@ -47,12 +47,12 @@ def test_columnas_icp_por_persona():
                        "fecha_inicio": pd.to_datetime(["2026-11-10"] * 4), "horas_validas": [30.0, 0, 0, 0]})
     out = icp.columnas(df, pd.Timestamp("2026-11-25"), {1: t}, {1: pd.Timestamp("2026-11-10"),
                                                                  2: pd.Timestamp("2026-11-17")})
-    assert out.at[0, "semana_plan"] == 3 and out.at[0, "semana_exigida"] == 2
-    assert abs(out.at[0, "horas_base_acum"] - 22.5) < 1e-9 and abs(out.at[0, "pct_real"] - 30 / 90) < 1e-9
-    assert abs(out.at[0, "pct_real"] / out.at[0, "linea_base"] - 30 / 22.5) < 1e-9
+    assert out.at[0, "semana_plan"] == 3 and out.at[0, "semana_exigida"] == 3
+    assert abs(out.at[0, "horas_base_acum"] - 33.75) < 1e-9 and abs(out.at[0, "pct_real"] - 30 / 90) < 1e-9
+    assert abs(out.at[0, "pct_real"] / out.at[0, "linea_base"] - 30 / 33.75) < 1e-9
     assert out.at[2, "semana_plan"] == 2 and out.at[2, "origen_linea"] == icp.ORIGEN_FIJO
-    assert abs(out.at[2, "linea_base"] - C.LINEA_BASE[("Auxiliar", "Básico")][0]) < 1e-9
-    assert abs(out.at[3, "horas_base_acum"] - t[t["semana"] == 2]["horas_acum"].mean()) < 1e-9
+    assert abs(out.at[2, "linea_base"] - C.LINEA_BASE[("Auxiliar", "Básico")][1]) < 1e-9
+    assert abs(out.at[3, "horas_base_acum"] - t[t["semana"] == 3]["horas_acum"].mean()) < 1e-9
 
 
 def test_semana_1_exige_la_semana_1_completa():

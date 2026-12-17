@@ -6,7 +6,7 @@ import pandas as pd
 from tcf10 import config as C
 
 NIVELES_RIESGO = C.EN_CURSO
-VERSION = "2026-12-17 ICP por semanas cerradas y Líneas Base - Detalle"
+VERSION = "2026-12-17 ICP semanas 1 a N (incluye la semana en curso)"
 
 
 def _n(x) -> str:

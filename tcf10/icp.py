@@ -113,7 +113,7 @@ def fin_semana(inicio, semana: int) -> pd.Timestamp:
 
 
 def semana_exigida(semana: int) -> int:
-    return 0 if semana <= 0 else (1 if semana == 1 else min(semana - 1, SEMANAS))
+    return 0 if semana <= 0 else min(int(semana), SEMANAS)
 
 
 def esperado(tabla: pd.DataFrame, curso: str | None, nivel: str | None, semana_exig: int) -> tuple[float, float]:

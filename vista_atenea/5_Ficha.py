@@ -110,9 +110,9 @@ with pestanas[0]:
                           xaxis=dict(range=[inicio, max(fin, inicio + pd.Timedelta(days=7 * C.SEMANAS_PLAN)) if pd.notna(fin) else hoy]), separators=",.")
         ui.grafica_atenea(fig, 360)
         st.caption("Sincrónico (asistencia): sesiones asistidas con el docente. Asincrónico (contenidos): horas acreditadas en la plataforma, "
-                   "distribuidas según los días de ingreso. La línea punteada son las horas que exige el ICP: la semana 1 "
-                   "completa y después las semanas ya cerradas (domingo 11:59 p. m.) según la línea base del curso; el ICP "
-                   "compara las horas completadas con ella.")
+                   "distribuidas según los días de ingreso. La línea punteada son las horas que exige el ICP: las semanas 1 "
+                   "a la semana en curso, incluida (las semanas cierran el domingo 11:59 p. m.), según la línea base del "
+                   "curso; el ICP compara las horas completadas con ella.")
 with pestanas[1]:
     izq, der = st.columns([1.35, 1])
     with izq:

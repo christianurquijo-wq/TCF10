@@ -217,7 +217,7 @@ def test_soporte_del_icp_va_en_control_icp_y_no_en_seg_formacion():
     assert ws.borradas == [22] and len(ws.valores[6]) == 21
     assert ws.escrito["N3"] == [[4]] and not any(k.startswith(("V", "W", "X", "Y", "Z")) for k in ws.escrito)
     ctrl = libro.pestanas["Control ICP"]
-    assert ctrl[1][0].startswith("Cohorte 2") and "Se exigen las semanas 1 a 3" in ctrl[1][2]
+    assert ctrl[1][0].startswith("Cohorte 2") and "Se exigen las semanas 1 a 4" in ctrl[1][2]
     i = next(k for k, f in enumerate(ctrl) if f[:2] == ["NUMERO_DOCUMENTO", "Semana del plan"])
     assert ctrl[i + 1][:7] == ["1000000003", 4, 3, 36.0, 0.4, 0.5, 1.25]
     j = next(k for k, f in enumerate(ctrl) if f[:2] == ["NUMERO_DOCUMENTO", "ICP anterior"])

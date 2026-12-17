@@ -16,8 +16,8 @@ st.markdown(
     "% real = horas válidas (sincrónicas por asistencia + asincrónicas por consumo, cada una hasta su tope) ÷ 90 h. "
     "% esperado = horas base **acumuladas** de las semanas exigidas según «Líneas Base - Detalle» de la cohorte "
     "(columna *Horas Decimal*, por curso y nivel) ÷ 90 h. Las 8 semanas se cuentan desde el inicio fijo de la cohorte "
-    "y **cierran el domingo a las 11:59 p. m.**; en la semana 1 se exige la semana 1 completa y desde la semana 2 solo "
-    "las semanas ya cerradas.")
+    "y **cierran el domingo a las 11:59 p. m.**; se exigen las semanas 1 a la semana en curso, **incluida** "
+    "(en la semana 4, las semanas 1 a 4).")
 for a in avisos:
     st.warning(a, icon=":material/warning:")
 

@@ -26,8 +26,8 @@ st.markdown(f"""
   **ICP (Índice de Cumplimiento del Plan)** = (horas completadas ÷ 90 h) ÷ (horas base acumuladas ÷ 90 h). Las
   **horas base** salen de la hoja «Líneas Base - Detalle» de la DB Formación de cada cohorte (sesiones sincrónicas y
   recursos asincrónicos de cada curso y nivel, columna *Horas Decimal*). Las 8 semanas del plan se cuentan desde el
-  inicio de la cohorte y cierran el domingo a las 11:59 p. m.: en la semana 1 se exige la semana 1 completa y desde la
-  semana 2 solo las semanas ya cerradas (durante la semana 3, las semanas 1 y 2).
+  inicio de la cohorte y cierran el domingo a las 11:59 p. m.; se exigen las semanas 1 a la semana en curso, incluida
+  (durante la semana 4, las semanas 1 a 4).
 - **{C.APROBADO}:** supera el 70 % ({ui.num(C.HORAS_CULMINACION)} h completadas de {ui.num(C.HORAS_TOTALES)} h), en
   cuanto lo alcanza.
 - **{C.NO_APROBADO}:** su grupo cerró y no superó el 70 %.

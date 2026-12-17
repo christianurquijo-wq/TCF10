@@ -409,7 +409,7 @@ def control_icp(libro, info: dict, hoy: pd.Timestamp) -> None:
               ""],
              ["⚠ La línea base cambió desde la última actualización" if cambio else "", "", "", "", "", "", "", ""],
              ["ICP = (horas válidas ÷ 90 h) ÷ (horas base acumuladas de las semanas exigidas ÷ 90 h). Semana 1: se "
-              "exige la semana 1 completa; desde la 2, solo las semanas cerradas (domingo 11:59 p. m.).",
+              "exigen las semanas 1 a la semana en curso, incluida (las semanas cierran el domingo 11:59 p. m.).",
               "", "", "", "", "", "", ""],
              ["", "", "", "", "", "", "", ""],
              ["Curso", "Nivel", "Semana", "Horas de la semana", "Horas acumuladas", "% esperado acumulado",

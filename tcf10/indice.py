@@ -382,7 +382,7 @@ ENTRADAS: list[Entrada] = [
        "Anexo 5 · Datos e información", "Reporte por lección", "fecha de envio no presentados pendientes atenea"),
     _e("interno-revision-icp", "ICP paso a paso por participante", L,
        "Semana del plan, semanas exigidas, horas base acumuladas, % esperado, horas válidas, % real e ICP, con "
-       "buscador, filtros y CSV. ICP = (horas válidas ÷ 90) ÷ (horas base acumuladas de las semanas cerradas ÷ 90).",
+       "buscador, filtros y CSV. ICP = (horas válidas ÷ 90) ÷ (horas base acumuladas de las semanas 1 a la en curso ÷ 90).",
        "Anexo 1 · ICP (R12) · Estrategia 7.9", "Por participante",
        "icp indice cumplimiento plan avance esperado linea base calculo"),
     _e("interno-revision-icp", "Línea base de cada cohorte", T,
