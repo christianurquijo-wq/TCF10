@@ -26,15 +26,16 @@ with c[3]:
     estilo.kpi("Avance hacia la aprobación", ui.pct(min(1, form["horas_validas"].mean() / C.HORAS_CULMINACION)),
                "promedio de horas completadas ÷ 63 h", "naranja")
 
-st.write("")
-estilo.seccion("Personas según sus horas completadas")
-graficas.personas_por_horas(form)
-
-_, prog = comun.agregados_asistencia(df)
-izq, der = st.columns([1.15, 1], gap="large")
-with izq:
-    st.subheader("Horas promedio por grupo")
-    graficas.horas_por_grupo(form)
-with der:
-    st.subheader("Avance en los cursos")
-    graficas.avance_cursos(prog)
+pestanas = ui.pestanas(["Horas completadas", "Grupos y cursos"], "at_prog")
+with pestanas[0]:
+    estilo.seccion("Personas según sus horas completadas")
+    graficas.personas_por_horas(form)
+with pestanas[1]:
+    _, prog = comun.agregados_asistencia(df)
+    izq, der = st.columns([1.15, 1], gap="large")
+    with izq:
+        st.subheader("Horas promedio por grupo")
+        graficas.horas_por_grupo(form)
+    with der:
+        st.subheader("Avance en los cursos")
+        graficas.avance_cursos(prog)

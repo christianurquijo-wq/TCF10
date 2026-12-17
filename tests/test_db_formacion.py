@@ -223,3 +223,34 @@ def test_soporte_del_icp_va_en_control_icp_y_no_en_seg_formacion():
     j = next(k for k, f in enumerate(ctrl) if f[:2] == ["NUMERO_DOCUMENTO", "ICP anterior"])
     assert ctrl[j + 1][:4] == ["1000000003", 0.5, 1.25, 0.75]
     assert r["semana"] == 4
+
+
+def test_cortes_para_atenea_aprobado_al_cierre_de_la_semana_8():
+    from tcf10 import config as C
+
+    class HojaOp(Hoja):
+        def __init__(self):
+            super().__init__()
+            self.lotes = []
+
+        def batch_update(self, datos, value_input_option=None):
+            self.lotes += datos
+
+    app = pd.DataFrame({
+        "huella": huella(pd.Series(["1000000003", "1000000004"])), "grupo": ["M0136", "M0136"],
+        "inicio": [pd.Timestamp("2026-11-10")] * 2, "fin": [pd.Timestamp("2027-01-01")] * 2, "sinc": [31.5, 10.0],
+        "asinc": [40.0, 10.0], "en_sis": [True, True], "icp": [1.1, 0.4],
+        "estado_db": [C.APROBADO, C.RIESGO_BAJO]}).set_index("huella")
+    app["pct"] = (app["sinc"] + app["asinc"]) / 90
+    fin8 = pd.Timestamp("2027-01-03")
+    for dia, esperado in (("2026-12-20", C.EN_FORMACION), ("2027-01-03", C.APROBADO)):
+        ws = HojaOp()
+        D.escribir_seguimiento(ws, app, pd.Timestamp(dia), fin_semana8=fin8)
+        assert ws.escrito["N8"][0][-1] == esperado, dia
+        assert ws.escrito["N8"][1][-1] == "En Riesgo Deserción Bajo"
+        assert ws.escrito["V7"] == [["ESTADO_ESTUDIANTE_OPERADOR"]]
+        op = {d["range"]: d["values"][0][0] for d in ws.lotes}
+        assert op["V8"] == C.APROBADO and op["V9"] == "En Riesgo Deserción Bajo"
+    ws = HojaOp()
+    D.escribir_seguimiento(ws, app, pd.Timestamp("2026-12-20"))
+    assert ws.escrito["N8"][0][-1] == C.APROBADO and "V7" not in ws.escrito

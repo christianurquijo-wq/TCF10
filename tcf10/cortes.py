@@ -16,7 +16,7 @@ TZ = "America/Bogota"
 PERIODICIDADES = ("diario", "semanal", "mensual")
 SUBCARPETA = {"diario": "Diario", "semanal": "Semanal", "mensual": "Mensual"}
 DIA_MES = 25
-VERSION_CORTE = "2026-12-17 icp-semanas-cerradas-detalle"
+VERSION_CORTE = "2026-12-17 aprobado-al-cierre-s8"
 HORA_CUMPLIDO = 23
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _HOY_RE = re.compile(r"\b(TODAY|HOY)\(\s*\)", re.I)
@@ -72,6 +72,12 @@ class Cohorte:
     @property
     def cierre(self) -> pd.Timestamp | None:
         return primer_domingo_desde(self.fin) if self.fin is not None else None
+
+    @property
+    def fin_semana8(self) -> pd.Timestamp | None:
+        from tcf10 import icp
+        inicio = self.inicio_plan if self.inicio_plan is not None else self.inicio
+        return icp.fin_semana(inicio, icp.SEMANAS) if inicio is not None else None
 
     def semana(self, corte) -> int:
         from tcf10 import icp
@@ -321,7 +327,7 @@ def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, 
         libro = gc.open_by_key(copia["id"])
         ws = D.hoja_seguimiento(libro)
         D.quitar_columnas_viejas(ws)
-        res = D.escribir_seguimiento(ws, app, corte)
+        res = D.escribir_seguimiento(ws, app, corte, fin_semana8=c.fin_semana8)
         D._control(libro, res.pop("_sin_cruce"), corte, titulo=f"{que} · generado {marca}")
         res.pop("_icp", None)
         quitar_pestana(libro, D.PESTANA_ICP)

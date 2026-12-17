@@ -34,44 +34,18 @@ nota = " · ".join(x for x in (E.fuera(df), E.discapacidad(df)) if x)
 if nota:
     st.caption("Sin nivel (no están en formación con el grupo en curso) · " + nota)
 
-estilo.seccion("Niveles por grupo")
-izq, der = st.columns([1.2, 1], gap="large")
-with izq:
-    E.grafica_grupos(df)
-with der:
-    E.grafica_condiciones(df, atenea=True)
-
-estilo.seccion("Contacto con los participantes · llamadas y mensajes")
-CU.resumen(df, comun.todos(), comun.hoy(), atenea=True, clave="at")
-
-estilo.seccion("Participantes")
-if ui.sensible_activo():
-    ui.aviso_sensible()
-    st.stop()
-
-lista = E.filtrar_lista(df, "at_estr", hay_inc)
-ident = data.identidades()
-lista = lista.drop(columns=[c for c in ("nombre_completo", "tipo_documento", "documento") if c in lista])
-if "huella" in lista and "huella" in ident:
-    lista = lista.merge(ident.drop(columns=[c for c in ("id_sis",) if c in ident]), on="huella", how="left")
-else:
-    lista = lista.merge(ident, on="id_sis", how="left")
-for col in ("nombre_completo", "documento", "tipo_documento", "franja"):
-    if col not in lista:
-        lista[col] = None
-columnas = ["nivel_estrategia", "nombre_completo", "tipo_documento", "documento", "criterio_estrategia", "riesgo",
-            "icp_pct", "horas_sinc_val", "horas_asinc_val", "horas_validas", "dias_sin_conexion", "dias_sin_consumo",
-            "sesiones_sin_asistencia", "accion_estrategia", "cohorte", "grupo", "franja", "perfil", "nivel",
-            "incentivos"]
-vista = lista[columnas].reset_index(drop=True)
-st.caption(f"{ui.num(len(vista))} participantes · primero nivel alto y más días sin conexión o consumo.")
-st.dataframe(vista, hide_index=True, width="stretch", height=480, column_config=E.COLUMNAS_TABLA)
-exportar = vista.rename(columns=E.etiquetas(columnas))
-exportar = exportar.round({col: 1 for col in exportar.select_dtypes("number").columns})
-seguridad.boton_descarga("Descargar Excel", exportar, "TCF10_estrategias_acompanamiento.xlsx", "Estrategias",
-                         titulo="TCF10 · Estrategias de acompañamiento", clave="at_dl_estrategias")
-
-with st.expander("Cómo se calcula el nivel", icon=":material/menu_book:"):
+pestanas = ui.pestanas(["Niveles por grupo", "Contacto", "Participantes", "Cómo se calcula"], "at_estr")
+with pestanas[0]:
+    estilo.seccion("Niveles por grupo")
+    izq, der = st.columns([1.2, 1], gap="large")
+    with izq:
+        E.grafica_grupos(df)
+    with der:
+        E.grafica_condiciones(df, atenea=True)
+with pestanas[1]:
+    estilo.seccion("Contacto con los participantes · llamadas y mensajes")
+    CU.resumen(df, comun.todos(), comun.hoy(), atenea=True, clave="at")
+with pestanas[3]:
     st.markdown(f"""
 - **Alto:** {C.ESTRATEGIA_DIAS_ALTO} días o más sin conexión o sin consumo de contenido, {C.ESTRATEGIA_SESIONES_ALTO} o
   más sesiones sincrónicas sin asistencia, avance que ya no permite llegar al 70 % o manifestación de retiro.
@@ -82,3 +56,30 @@ with st.expander("Cómo se calcula el nivel", icon=":material/menu_book:"):
 Conexión = último ingreso a la plataforma; consumo = último recurso completado. Sesiones sin asistencia = sesiones de
 su grupo ya dictadas menos las asistidas. Solo tienen nivel quienes están en formación con el grupo en curso.
 """)
+with pestanas[2]:
+    estilo.seccion("Participantes")
+    if ui.sensible_activo():
+        ui.aviso_sensible()
+        st.stop()
+
+    lista = E.filtrar_lista(df, "at_estr", hay_inc)
+    ident = data.identidades()
+    lista = lista.drop(columns=[c for c in ("nombre_completo", "tipo_documento", "documento") if c in lista])
+    if "huella" in lista and "huella" in ident:
+        lista = lista.merge(ident.drop(columns=[c for c in ("id_sis",) if c in ident]), on="huella", how="left")
+    else:
+        lista = lista.merge(ident, on="id_sis", how="left")
+    for col in ("nombre_completo", "documento", "tipo_documento", "franja"):
+        if col not in lista:
+            lista[col] = None
+    columnas = ["nivel_estrategia", "nombre_completo", "tipo_documento", "documento", "criterio_estrategia", "riesgo",
+                "icp_pct", "horas_sinc_val", "horas_asinc_val", "horas_validas", "dias_sin_conexion", "dias_sin_consumo",
+                "sesiones_sin_asistencia", "accion_estrategia", "cohorte", "grupo", "franja", "perfil", "nivel",
+                "incentivos"]
+    vista = lista[columnas].reset_index(drop=True)
+    st.caption(f"{ui.num(len(vista))} participantes · primero nivel alto y más días sin conexión o consumo.")
+    st.dataframe(vista, hide_index=True, width="stretch", height=480, column_config=E.COLUMNAS_TABLA)
+    exportar = vista.rename(columns=E.etiquetas(columnas))
+    exportar = exportar.round({col: 1 for col in exportar.select_dtypes("number").columns})
+    seguridad.boton_descarga("Descargar Excel", exportar, "TCF10_estrategias_acompanamiento.xlsx", "Estrategias",
+                             titulo="TCF10 · Estrategias de acompañamiento", clave="at_dl_estrategias")

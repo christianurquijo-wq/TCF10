@@ -43,42 +43,46 @@ def semanal(atenea: bool) -> None:
                "abandono ni retiro y no «Matriculado Inactivo». En ritmo = ICP ≥ 60 % frente a la línea base del curso.")
     U.bloque_indicadores(i, ip, atenea, "rsem")
 
-    t1, t2 = st.columns(2, gap="large")
-    with t1:
-        U.seccion("Estado de formación", atenea)
-        est = R.estados(ahora)
-        U.grafica_estados(est, atenea)
-    with t2:
-        U.seccion("Niveles de riesgo (Estrategia 7.9)", atenea)
-        niv = R.niveles(ahora)
-        U.grafica_niveles(niv, atenea)
-        U.mostrar_tabla(niv.rename(columns={"nivel": "nivel_r"}))
-    U.seccion("Alertas por condición y nivel", atenea)
-    al = R.alertas(ahora)
-    U.mostrar_tabla(al)
+    pestanas = ui.pestanas(["Estados y riesgo", "Retención y abandonos", "Enfoque y análisis"], f"rsem_{atenea}")
+    with pestanas[0]:
+        t1, t2 = st.columns(2, gap="large")
+        with t1:
+            U.seccion("Estado de formación", atenea)
+            est = R.estados(ahora)
+            U.grafica_estados(est, atenea)
+        with t2:
+            U.seccion("Niveles de riesgo (Estrategia 7.9)", atenea)
+            niv = R.niveles(ahora)
+            U.grafica_niveles(niv, atenea)
+            U.mostrar_tabla(niv.rename(columns={"nivel": "nivel_r"}))
+        U.seccion("Alertas por condición y nivel", atenea)
+        al = R.alertas(ahora)
+        U.mostrar_tabla(al)
 
-    U.seccion("Retención por cohorte", atenea)
-    porc = R.por_dimension(ahora, "cohorte")
-    U.mostrar_tabla(porc)
+    with pestanas[1]:
+        U.seccion("Retención por cohorte", atenea)
+        porc = R.por_dimension(ahora, "cohorte")
+        U.mostrar_tabla(porc)
 
-    U.seccion("Abandonos de la semana", atenea)
-    mov = R.movimientos(antes if antes is not None else ahora.iloc[0:0], ahora, previo_d, sel)
-    U.aviso_causas(ahora, atenea)
-    lst = U.lista_abandonos(mov["abandonos"], atenea) if not _sensible(atenea) else pd.DataFrame()
-    if lst.empty:
-        st.caption("Sin abandonos con fecha en esta semana.")
-    else:
-        U.tabla(lst)
-    cau = R.causas(ahora)
-    st.caption("Deserción acumulada por causa (Estrategia 8.5 y 8.9):")
-    U.mostrar_tabla(cau)
+        U.seccion("Abandonos de la semana", atenea)
+        mov = R.movimientos(antes if antes is not None else ahora.iloc[0:0], ahora, previo_d, sel)
+        U.aviso_causas(ahora, atenea)
+        lst = U.lista_abandonos(mov["abandonos"], atenea) if not _sensible(atenea) else pd.DataFrame()
+        if lst.empty:
+            st.caption("Sin abandonos con fecha en esta semana.")
+        else:
+            U.tabla(lst)
+        cau = R.causas(ahora)
+        st.caption("Deserción acumulada por causa (Estrategia 8.5 y 8.9):")
+        U.mostrar_tabla(cau)
 
-    U.seccion("Enfoque diferencial (agregado)", atenea)
-    enf = U.enfoque_agregado(ahora, atenea)
-    U.seccion("Acompañamiento, tutorías y tickets", atenea)
-    st.caption(U.SIN_FUENTE)
-    U.seccion("Análisis", atenea)
-    an = U.bloque_analisis("Semanal", sel)
+    with pestanas[2]:
+        U.seccion("Enfoque diferencial (agregado)", atenea)
+        enf = U.enfoque_agregado(ahora, atenea)
+        U.seccion("Acompañamiento, tutorías y tickets", atenea)
+        st.caption(U.SIN_FUENTE)
+        U.seccion("Análisis", atenea)
+        an = U.bloque_analisis("Semanal", sel)
     U.descarga({"Indicadores": pd.DataFrame([i]), "Estados": est, "Niveles 7.9": niv, "Alertas": al,
                 "Por cohorte": porc, "Abandonos semana": lst, "Causas": cau, "Enfoque diferencial": enf,
                 "Análisis": an}, f"TCF10 · Reporte semanal al {sel:%d/%m/%Y}",
@@ -106,56 +110,61 @@ def cortes(atenea: bool) -> None:
     st.info(f"**Decisión del corte S{n} (Estrategia 8.2):** {R.DECISIONES_CORTE[n]}", icon=":material/flag:")
     U.bloque_indicadores(i, ip, atenea, "rcor")
 
-    U.seccion("Avance frente al ritmo esperado por programa y nivel", atenea)
-    filas = []
-    for (p, nv), g in ahora[ahora["enrolado"]].groupby(["perfil", "nivel"]):
-        lb = float(pd.to_numeric(g["linea_base"], errors="coerce").mean())
-        act = g[g["activo"]]
-        filas.append({"Programa": p, "Nivel": nv, "Enrolados": len(g), "Activos": len(act),
-                      "Línea base a la fecha": lb,
-                      "Avance promedio (activos)": float((act["horas_validas"] / C.HORAS_TOTALES).mean())
-                      if len(act) else None,
-                      "ICP promedio (activos)": float(pd.to_numeric(act["icp"], errors="coerce").mean())
-                      if len(act) else None,
-                      "En ritmo": int(g["en_ritmo"].sum()), "% en ritmo": g["en_ritmo"].sum() / max(1, len(g))})
-    ritmo = pd.DataFrame(filas)
-    U.tabla(ritmo, {c: st.column_config.NumberColumn(format="percent") for c in
-                    ("Línea base a la fecha", "Avance promedio (activos)", "ICP promedio (activos)", "% en ritmo")})
-    st.caption("Ritmo esperado = horas base acumuladas de las semanas cerradas del curso y nivel según «Líneas Base - "
-               "Detalle» de la cohorte ÷ 90 h (el mismo % esperado del ICP y de la DB Formación).")
+    pestanas = ui.pestanas(["Ritmo esperado", "Estados y riesgo", "Deserción y acciones", "Análisis"], f"rcor_{atenea}")
+    with pestanas[0]:
+        U.seccion("Avance frente al ritmo esperado por programa y nivel", atenea)
+        filas = []
+        for (p, nv), g in ahora[ahora["enrolado"]].groupby(["perfil", "nivel"]):
+            lb = float(pd.to_numeric(g["linea_base"], errors="coerce").mean())
+            act = g[g["activo"]]
+            filas.append({"Programa": p, "Nivel": nv, "Enrolados": len(g), "Activos": len(act),
+                          "Línea base a la fecha": lb,
+                          "Avance promedio (activos)": float((act["horas_validas"] / C.HORAS_TOTALES).mean())
+                          if len(act) else None,
+                          "ICP promedio (activos)": float(pd.to_numeric(act["icp"], errors="coerce").mean())
+                          if len(act) else None,
+                          "En ritmo": int(g["en_ritmo"].sum()), "% en ritmo": g["en_ritmo"].sum() / max(1, len(g))})
+        ritmo = pd.DataFrame(filas)
+        U.tabla(ritmo, {c: st.column_config.NumberColumn(format="percent") for c in
+                        ("Línea base a la fecha", "Avance promedio (activos)", "ICP promedio (activos)", "% en ritmo")})
+        st.caption("Ritmo esperado = horas base acumuladas de las semanas cerradas del curso y nivel según «Líneas Base - "
+                   "Detalle» de la cohorte ÷ 90 h (el mismo % esperado del ICP y de la DB Formación).")
 
-    c1, c2 = st.columns(2, gap="large")
-    with c1:
-        U.seccion("Estado de formación", atenea)
-        est = R.estados(ahora)
-        U.grafica_estados(est, atenea)
-    with c2:
-        U.seccion("Niveles de riesgo (7.9)", atenea)
-        niv = R.niveles(ahora)
-        U.grafica_niveles(niv, atenea)
-    if antes is not None:
-        U.seccion(f"Cambio de estado desde el corte S{previos[-1]}", atenea)
-        cam = R.cambios_nivel(antes, ahora)
-        if len(cam):
-            st.dataframe(cam, width="stretch")
-    U.seccion("Deserción por causa (acumulada al corte)", atenea)
-    U.aviso_causas(ahora, atenea)
-    cau = R.causas(ahora)
-    U.mostrar_tabla(cau)
-    U.seccion("Acciones de puesta al día", atenea)
-    st.caption(U.SIN_FUENTE)
-    lista = pd.DataFrame()
-    if not atenea and not _sensible(atenea):
-        U.seccion("Por debajo del ritmo (activos con ICP < 60 %)", atenea)
-        bajo = ahora[ahora["activo"] & ~ahora["en_ritmo"]].copy()
-        lista = pd.DataFrame({"ID SIS": bajo["id_sis"].where(bajo["id_sis"] > 0),
-                              "Estudiante": ui.nombres(bajo),
-                              "Grupo": bajo["grupo"], "Gestor": bajo.get("gestor"), "Estado": bajo["estado_reporte"],
-                              "ICP": bajo["icp"], "Horas": bajo["horas_validas"].round(1),
-                              "Nivel 7.9": bajo.get("nivel_estrategia"), "Por qué": bajo.get("criterio_estrategia")})
-        U.tabla(lista.sort_values("ICP"), {"ICP": st.column_config.NumberColumn(format="percent")}, 420)
-    U.seccion("Análisis", atenea)
-    an = U.bloque_analisis(f"Corte S{n}", f, coh)
+    with pestanas[1]:
+        c1, c2 = st.columns(2, gap="large")
+        with c1:
+            U.seccion("Estado de formación", atenea)
+            est = R.estados(ahora)
+            U.grafica_estados(est, atenea)
+        with c2:
+            U.seccion("Niveles de riesgo (7.9)", atenea)
+            niv = R.niveles(ahora)
+            U.grafica_niveles(niv, atenea)
+        if antes is not None:
+            U.seccion(f"Cambio de estado desde el corte S{previos[-1]}", atenea)
+            cam = R.cambios_nivel(antes, ahora)
+            if len(cam):
+                st.dataframe(cam, width="stretch")
+    with pestanas[2]:
+        U.seccion("Deserción por causa (acumulada al corte)", atenea)
+        U.aviso_causas(ahora, atenea)
+        cau = R.causas(ahora)
+        U.mostrar_tabla(cau)
+        U.seccion("Acciones de puesta al día", atenea)
+        st.caption(U.SIN_FUENTE)
+        lista = pd.DataFrame()
+        if not atenea and not _sensible(atenea):
+            U.seccion("Por debajo del ritmo (activos con ICP < 60 %)", atenea)
+            bajo = ahora[ahora["activo"] & ~ahora["en_ritmo"]].copy()
+            lista = pd.DataFrame({"ID SIS": bajo["id_sis"].where(bajo["id_sis"] > 0),
+                                  "Estudiante": ui.nombres(bajo),
+                                  "Grupo": bajo["grupo"], "Gestor": bajo.get("gestor"), "Estado": bajo["estado_reporte"],
+                                  "ICP": bajo["icp"], "Horas": bajo["horas_validas"].round(1),
+                                  "Nivel 7.9": bajo.get("nivel_estrategia"), "Por qué": bajo.get("criterio_estrategia")})
+            U.tabla(lista.sort_values("ICP"), {"ICP": st.column_config.NumberColumn(format="percent")}, 420)
+    with pestanas[3]:
+        U.seccion("Análisis", atenea)
+        an = U.bloque_analisis(f"Corte S{n}", f, coh)
     U.descarga({"Indicadores": pd.DataFrame([i]), "Ritmo por programa": ritmo, "Estados": est, "Niveles 7.9": niv,
                 "Causas": cau, "Bajo el ritmo": lista, "Análisis": an},
                f"TCF10 · {coh} · Corte S{n} al {f:%d/%m/%Y}",
@@ -186,49 +195,55 @@ def mensual(atenea: bool) -> None:
         st.caption("El 25 de diciembre es festivo: entregar el anexo el día hábil anterior.")
     U.bloque_indicadores(i, R.indicadores(antes) if len(antes) else None, atenea, "rmen")
 
-    U.seccion("1. Consolidado por riesgo", atenea)
-    c1, c2 = st.columns(2, gap="large")
-    with c1:
-        est = R.estados(ahora)
-        U.grafica_estados(est, atenea, "Estado de formación (ICP)")
-    with c2:
-        niv = R.niveles(ahora)
-        U.grafica_niveles(niv, atenea, "Niveles de la Estrategia 7.9")
-    porc = R.por_dimension(ahora, "cohorte")
-    U.mostrar_tabla(porc)
+    pestanas = ui.pestanas(["1. Consolidado", "2. Gestores", "3-4. Enfoque y alertas", "5. Movimientos", "6. Análisis"], f"rmen_{atenea}")
+    with pestanas[0]:
+        U.seccion("1. Consolidado por riesgo", atenea)
+        c1, c2 = st.columns(2, gap="large")
+        with c1:
+            est = R.estados(ahora)
+            U.grafica_estados(est, atenea, "Estado de formación (ICP)")
+        with c2:
+            niv = R.niveles(ahora)
+            U.grafica_niveles(niv, atenea, "Niveles de la Estrategia 7.9")
+        porc = R.por_dimension(ahora, "cohorte")
+        U.mostrar_tabla(porc)
 
-    U.seccion("2. Acompañamiento por gestor", atenea)
-    ges = R.por_dimension(ahora, "gestor") if "gestor" in ahora else pd.DataFrame()
-    if len(ges):
-        niv_g = ahora[ahora["nivel_estrategia"].notna() & ~ahora["abandono"]].groupby("gestor")["nivel_estrategia"] \
-            .value_counts().unstack(fill_value=0).reindex(columns=C.NIVELES_ESTRATEGIA, fill_value=0)
-        ges = ges.merge(niv_g.add_prefix("Nivel ").reset_index(), on="gestor", how="left")
-        U.mostrar_tabla(ges)
-    st.caption("Contactos realizados y casos críticos atendidos: " + U.SIN_FUENTE.lower())
+    with pestanas[1]:
+        U.seccion("2. Acompañamiento por gestor", atenea)
+        ges = R.por_dimension(ahora, "gestor") if "gestor" in ahora else pd.DataFrame()
+        if len(ges):
+            niv_g = ahora[ahora["nivel_estrategia"].notna() & ~ahora["abandono"]].groupby("gestor")["nivel_estrategia"] \
+                .value_counts().unstack(fill_value=0).reindex(columns=C.NIVELES_ESTRATEGIA, fill_value=0)
+            ges = ges.merge(niv_g.add_prefix("Nivel ").reset_index(), on="gestor", how="left")
+            U.mostrar_tabla(ges)
+        st.caption("Contactos realizados y casos críticos atendidos: " + U.SIN_FUENTE.lower())
 
-    U.seccion("3. Enfoque diferencial", atenea)
-    enf = U.enfoque_agregado(ahora, atenea)
+    with pestanas[2]:
+        U.seccion("3. Enfoque diferencial", atenea)
+        enf = U.enfoque_agregado(ahora, atenea)
 
-    U.seccion("4. Alertas por nivel", atenea)
-    al = R.alertas(ahora)
-    U.mostrar_tabla(al)
+        U.seccion("4. Alertas por nivel", atenea)
+        al = R.alertas(ahora)
+        U.mostrar_tabla(al)
 
-    U.seccion("5. Movimientos del periodo", atenea)
-    mov = R.movimientos(antes, ahora, f0, f)
-    m1, m2 = st.columns(2)
-    m1.metric("Abandonos con fecha en el periodo", ui.num(len(mov["abandonos"])))
-    m2.metric("Nuevos ≥ 70 % en el periodo", ui.num(len(mov["aprobados"])))
-    U.aviso_causas(ahora, atenea)
-    lst = U.lista_abandonos(mov["abandonos"], atenea) if not _sensible(atenea) else pd.DataFrame()
-    if len(lst):
-        U.tabla(lst)
-    cau = R.causas(ahora)
-    U.mostrar_tabla(cau)
-    if len(mov["cambios"]):
-        st.caption(f"Cambio de estado entre el {f0:%d/%m} y el {f:%d/%m} (filas: antes · columnas: ahora)")
-        st.dataframe(mov["cambios"], width="stretch")
-    U.seccion("6. Análisis", atenea)
-    an = U.bloque_analisis("Mensual", f)
+    with pestanas[3]:
+        U.seccion("5. Movimientos del periodo", atenea)
+        mov = R.movimientos(antes, ahora, f0, f)
+        m1, m2 = st.columns(2)
+        m1.metric("Abandonos con fecha en el periodo", ui.num(len(mov["abandonos"])))
+        m2.metric("Nuevos ≥ 70 % en el periodo", ui.num(len(mov["aprobados"])))
+        U.aviso_causas(ahora, atenea)
+        lst = U.lista_abandonos(mov["abandonos"], atenea) if not _sensible(atenea) else pd.DataFrame()
+        if len(lst):
+            U.tabla(lst)
+        cau = R.causas(ahora)
+        U.mostrar_tabla(cau)
+        if len(mov["cambios"]):
+            st.caption(f"Cambio de estado entre el {f0:%d/%m} y el {f:%d/%m} (filas: antes · columnas: ahora)")
+            st.dataframe(mov["cambios"], width="stretch")
+    with pestanas[4]:
+        U.seccion("6. Análisis", atenea)
+        an = U.bloque_analisis("Mensual", f)
     U.descarga({"Indicadores": pd.DataFrame([i]), "Estados": est, "Niveles 7.9": niv, "Por cohorte": porc,
                 "Por gestor": ges, "Enfoque diferencial": enf, "Alertas por nivel": al, "Abandonos periodo": lst,
                 "Causas": cau, "Cambios de estado": mov["cambios"].reset_index() if len(mov["cambios"]) else
@@ -244,57 +259,61 @@ def permanencia(atenea: bool) -> None:
     ahora = U.base(hoy, df)
     i = R.indicadores(ahora)
     U.bloque_indicadores(i, None, atenea, "rper")
-    c1, c2 = st.columns([1, 1.2], gap="large")
-    with c1:
-        U.seccion("Embudo de permanencia", atenea)
-        emb = R.embudo(ahora)
-        U.grafica_embudo(emb, atenea)
-        st.caption("Certificación: sin datos todavía (Google Skills).")
-    with c2:
-        U.seccion("Retención y ritmo por semana", atenea)
-        ini = R.inicio_cohortes(ahora)
-        filas = []
-        for coh, i0 in sorted(ini.items()):
-            pob = df[df["cohorte"].astype(str).eq(coh)]
-            for n in range(1, C.SEMANAS_PLAN + 1):
-                d = R.domingo_semana(i0, n)
-                if d > hoy:
-                    break
-                ind = R.indicadores(U.base(d, pob))
-                filas.append({"cohorte": coh, "Semana": n, "Domingo": d.date(), "retencion": ind["retencion"],
-                              "en_ritmo_pct": ind["en_ritmo_pct"], "abandonos": ind["abandonos"]})
-        serie = pd.DataFrame(filas)
-        if len(serie):
-            fig = go.Figure()
-            for coh, g in serie.groupby("cohorte"):
-                fig.add_scatter(x=g["Semana"], y=g["retencion"], name=f"{coh} · retención", mode="lines+markers")
-                fig.add_scatter(x=g["Semana"], y=g["en_ritmo_pct"], name=f"{coh} · en ritmo", mode="lines+markers",
-                                line=dict(dash="dot"))
-            fig.add_hline(y=R.REFERENCIAS["retencion"][0], line_dash="dash", line_color=ui.NARANJA,
-                          annotation_text="Ref. 65 %")
-            fig.update_layout(yaxis=dict(tickformat=".0%", range=[0, 1.05], title=None),
-                              xaxis=dict(title="Semana de la cohorte", dtick=1), separators=",.")
-            U.grafica(fig, atenea, 320)
-    U.seccion("Tasas por dimensión", atenea)
-    dims = {"Cohorte": "cohorte", "Ruta (programa)": "perfil", "Nivel": "nivel", "Franja": "franja"}
-    dim = st.segmented_control("Ver por", list(dims), default="Ruta (programa)", key=f"rper_dim_{atenea}") \
-        or "Ruta (programa)"
-    tdim = R.por_dimension(ahora, dims[dim])
-    U.mostrar_tabla(tdim)
-    U.seccion("Niveles de la prueba de entrada por cohorte y programa", atenea)
-    ent = ahora[ahora["enrolado"]].pivot_table(index=["cohorte", "perfil"], columns="nivel", values="enrolado",
-                                               aggfunc="count", fill_value=0).reset_index()
-    U.tabla(ent.rename(columns={"cohorte": "Cohorte", "perfil": "Programa"}))
-    U.seccion("Deserción por causa", atenea)
-    U.aviso_causas(ahora, atenea)
-    cau = R.causas(ahora)
-    U.mostrar_tabla(cau)
-    U.seccion("Estudiantes que abandonan el proceso formativo", atenea)
-    lst = U.lista_abandonos(ahora, atenea) if not _sensible(atenea) else pd.DataFrame()
-    if lst.empty:
-        st.caption("Sin abandonos registrados.")
-    else:
-        U.tabla(lst, alto=420)
+    pestanas = ui.pestanas(["Embudo y retención", "Tasas y prueba de entrada", "Deserción y abandonos"], f"rper_{atenea}")
+    with pestanas[0]:
+        c1, c2 = st.columns([1, 1.2], gap="large")
+        with c1:
+            U.seccion("Embudo de permanencia", atenea)
+            emb = R.embudo(ahora)
+            U.grafica_embudo(emb, atenea)
+            st.caption("Certificación: sin datos todavía (Google Skills).")
+        with c2:
+            U.seccion("Retención y ritmo por semana", atenea)
+            ini = R.inicio_cohortes(ahora)
+            filas = []
+            for coh, i0 in sorted(ini.items()):
+                pob = df[df["cohorte"].astype(str).eq(coh)]
+                for n in range(1, C.SEMANAS_PLAN + 1):
+                    d = R.domingo_semana(i0, n)
+                    if d > hoy:
+                        break
+                    ind = R.indicadores(U.base(d, pob))
+                    filas.append({"cohorte": coh, "Semana": n, "Domingo": d.date(), "retencion": ind["retencion"],
+                                  "en_ritmo_pct": ind["en_ritmo_pct"], "abandonos": ind["abandonos"]})
+            serie = pd.DataFrame(filas)
+            if len(serie):
+                fig = go.Figure()
+                for coh, g in serie.groupby("cohorte"):
+                    fig.add_scatter(x=g["Semana"], y=g["retencion"], name=f"{coh} · retención", mode="lines+markers")
+                    fig.add_scatter(x=g["Semana"], y=g["en_ritmo_pct"], name=f"{coh} · en ritmo", mode="lines+markers",
+                                    line=dict(dash="dot"))
+                fig.add_hline(y=R.REFERENCIAS["retencion"][0], line_dash="dash", line_color=ui.NARANJA,
+                              annotation_text="Ref. 65 %")
+                fig.update_layout(yaxis=dict(tickformat=".0%", range=[0, 1.05], title=None),
+                                  xaxis=dict(title="Semana de la cohorte", dtick=1), separators=",.")
+                U.grafica(fig, atenea, 320)
+    with pestanas[1]:
+        U.seccion("Tasas por dimensión", atenea)
+        dims = {"Cohorte": "cohorte", "Ruta (programa)": "perfil", "Nivel": "nivel", "Franja": "franja"}
+        dim = st.segmented_control("Ver por", list(dims), default="Ruta (programa)", key=f"rper_dim_{atenea}") \
+            or "Ruta (programa)"
+        tdim = R.por_dimension(ahora, dims[dim])
+        U.mostrar_tabla(tdim)
+        U.seccion("Niveles de la prueba de entrada por cohorte y programa", atenea)
+        ent = ahora[ahora["enrolado"]].pivot_table(index=["cohorte", "perfil"], columns="nivel", values="enrolado",
+                                                   aggfunc="count", fill_value=0).reset_index()
+        U.tabla(ent.rename(columns={"cohorte": "Cohorte", "perfil": "Programa"}))
+    with pestanas[2]:
+        U.seccion("Deserción por causa", atenea)
+        U.aviso_causas(ahora, atenea)
+        cau = R.causas(ahora)
+        U.mostrar_tabla(cau)
+        U.seccion("Estudiantes que abandonan el proceso formativo", atenea)
+        lst = U.lista_abandonos(ahora, atenea) if not _sensible(atenea) else pd.DataFrame()
+        if lst.empty:
+            st.caption("Sin abandonos registrados.")
+        else:
+            U.tabla(lst, alto=420)
     U.descarga({"Indicadores": pd.DataFrame([i]), "Embudo": emb, "Por semana": serie, f"Por {dim}": tdim,
                 "Prueba de entrada": ent, "Causas": cau, "Abandonos": lst},
                f"TCF10 · Permanencia al {hoy:%d/%m/%Y}", f"TCF10_permanencia_{hoy:%Y%m%d}.xlsx", atenea,
@@ -375,56 +394,61 @@ def enfoque(atenea: bool) -> None:
           nt(int(disc["aprobado"].sum())), atenea, "celeste", ui.NOCHE)
     U.kpi(cols[4], "Con rezago", ui.num(len(rez)), "nivel alto/medio o ICP < 60 %", atenea, "naranja", ui.NARANJA)
 
-    U.seccion("Embudo y estados", atenea)
-    g1, g2 = st.columns([1, 1.25], gap="large")
-    with g1:
-        emb = pd.DataFrame({"paso": ["Enroladas", "Activas", "En ritmo (ICP ≥ 60 %)", "Aprobadas (≥ 70 %)"],
-                            "personas": [total, int(disc["activo"].sum()), int(disc["en_ritmo"].sum()),
-                                         int(disc["aprobado"].sum())]})
-        U.grafica_embudo(emb, atenea, "Embudo de permanencia")
-    with g2:
-        est_total = U.barra_estados(disc, atenea, titulo="Cada persona en un solo estado (suman el total)")
-        st.caption("Aprobadas: ya llegaron a 63 h. Activas en ritmo: ICP ≥ 60 % y sin rezago. Activas con rezago: "
-                   "nivel 7.9 alto o medio, o ICP < 60 %. Matriculado inactivo: ICP < 10 %. Abandono: confirmado en "
-                   "el seguimiento interno.")
-    U.seccion("Estados por tipo de discapacidad", atenea)
-    est_tipo = U.barra_estados(todas, atenea, por="tipo")
+    pestanas = ui.pestanas(["Embudo y estados", "Por tipo", "Contacto", "Alertas y ajustes"], f"renf_{atenea}")
+    with pestanas[0]:
+        U.seccion("Embudo y estados", atenea)
+        g1, g2 = st.columns([1, 1.25], gap="large")
+        with g1:
+            emb = pd.DataFrame({"paso": ["Enroladas", "Activas", "En ritmo (ICP ≥ 60 %)", "Aprobadas (≥ 70 %)"],
+                                "personas": [total, int(disc["activo"].sum()), int(disc["en_ritmo"].sum()),
+                                             int(disc["aprobado"].sum())]})
+            U.grafica_embudo(emb, atenea, "Embudo de permanencia")
+        with g2:
+            est_total = U.barra_estados(disc, atenea, titulo="Cada persona en un solo estado (suman el total)")
+            st.caption("Aprobadas: ya llegaron a 63 h. Activas en ritmo: ICP ≥ 60 % y sin rezago. Activas con rezago: "
+                       "nivel 7.9 alto o medio, o ICP < 60 %. Matriculado inactivo: ICP < 10 %. Abandono: confirmado en "
+                       "el seguimiento interno.")
+        U.seccion("Estados por tipo de discapacidad", atenea)
+        est_tipo = U.barra_estados(todas, atenea, por="tipo")
 
-    U.seccion("Por tipo de discapacidad", atenea)
-    enf = U.enfoque_agregado(ahora, atenea, pob)
+    with pestanas[1]:
+        U.seccion("Por tipo de discapacidad", atenea)
+        enf = U.enfoque_agregado(ahora, atenea, pob)
 
-    U.seccion("Contacto con los participantes (llamadas y mensajes)", atenea)
-    from tcf10 import contacto_ui as CU
-    contacto = CU.resumen(disc, _base_contacto(atenea), hoy, atenea, f"renf_{atenea}_{sdis}",
-                          tablas=[("Por tipo de discapacidad", ["tipo"], tipos), CU.POR_NIVEL], descargar=False,
-                          nota_personas="casos SDIS" if sdis else "personas con discapacidad")
+    with pestanas[2]:
+        U.seccion("Contacto con los participantes (llamadas y mensajes)", atenea)
+        from tcf10 import contacto_ui as CU
+        contacto = CU.resumen(disc, _base_contacto(atenea), hoy, atenea, f"renf_{atenea}_{sdis}",
+                              tablas=[("Por tipo de discapacidad", ["tipo"], tipos), CU.POR_NIVEL], descargar=False,
+                              nota_personas="casos SDIS" if sdis else "personas con discapacidad")
 
-    nominal = pd.DataFrame()
-    if not atenea and total:
-        U.seccion("Alertas de rezago: prioridad para el gestor", atenea)
-        st.caption("Seguimiento personalizado sin importar el nivel de riesgo (7.14). Aquí, quienes van atrasados.")
-        b = _barrera_conectividad(disc)
-        nominal = pd.DataFrame({
-            "ID SIS": disc["id_sis"].where(disc["id_sis"] > 0),
-            "Estudiante": ui.nombres(disc),
-            "Tipo de discapacidad": disc["tipo"],
-            "Caso especial SDIS": disc["caso_sdis"].map({True: "Sí", False: "No"}) if hay_sdis else "",
-            "Cohorte": disc["cohorte"], "Grupo": disc["grupo"],
-            "Gestor": disc.get("gestor"), "Estado": R.estado_enfoque(disc), "Estado de formación":
-                disc["estado_reporte"], "ICP": disc["icp"], "Horas": disc["horas_validas"].round(1),
-            "Nivel 7.9": disc.get("nivel_estrategia"), "Por qué": disc.get("criterio_estrategia"),
-            "Días sin conexión": disc.get("dias_sin_conexion"), "Barrera de conectividad": b,
-            "Rezago": disc.index.isin(rez.index)})
-        if not hay_sdis:
-            nominal = nominal.drop(columns="Caso especial SDIS")
-        U.tabla(nominal[nominal["Rezago"]].drop(columns="Rezago").sort_values("ICP"),
-                {"ICP": st.column_config.NumberColumn(format="percent")}, 360)
-        U.seccion("Todos los casos especiales SDIS" if sdis else "Todas las personas con discapacidad", atenea)
-        U.tabla(nominal.sort_values(["Rezago", "ICP"], ascending=[False, True]),
-                {"ICP": st.column_config.NumberColumn(format="percent")}, 420)
-    U.seccion("Ajustes razonables implementados", atenea)
-    st.caption("Sin fuente todavía: se completa con el registro de ajustes (necesidad, ajuste, responsable, fecha de "
-               "implementación y verificación).")
+    with pestanas[3]:
+        nominal = pd.DataFrame()
+        if not atenea and total:
+            U.seccion("Alertas de rezago: prioridad para el gestor", atenea)
+            st.caption("Seguimiento personalizado sin importar el nivel de riesgo (7.14). Aquí, quienes van atrasados.")
+            b = _barrera_conectividad(disc)
+            nominal = pd.DataFrame({
+                "ID SIS": disc["id_sis"].where(disc["id_sis"] > 0),
+                "Estudiante": ui.nombres(disc),
+                "Tipo de discapacidad": disc["tipo"],
+                "Caso especial SDIS": disc["caso_sdis"].map({True: "Sí", False: "No"}) if hay_sdis else "",
+                "Cohorte": disc["cohorte"], "Grupo": disc["grupo"],
+                "Gestor": disc.get("gestor"), "Estado": R.estado_enfoque(disc), "Estado de formación":
+                    disc["estado_reporte"], "ICP": disc["icp"], "Horas": disc["horas_validas"].round(1),
+                "Nivel 7.9": disc.get("nivel_estrategia"), "Por qué": disc.get("criterio_estrategia"),
+                "Días sin conexión": disc.get("dias_sin_conexion"), "Barrera de conectividad": b,
+                "Rezago": disc.index.isin(rez.index)})
+            if not hay_sdis:
+                nominal = nominal.drop(columns="Caso especial SDIS")
+            U.tabla(nominal[nominal["Rezago"]].drop(columns="Rezago").sort_values("ICP"),
+                    {"ICP": st.column_config.NumberColumn(format="percent")}, 360)
+            U.seccion("Todos los casos especiales SDIS" if sdis else "Todas las personas con discapacidad", atenea)
+            U.tabla(nominal.sort_values(["Rezago", "ICP"], ascending=[False, True]),
+                    {"ICP": st.column_config.NumberColumn(format="percent")}, 420)
+        U.seccion("Ajustes razonables implementados", atenea)
+        st.caption("Sin fuente todavía: se completa con el registro de ajustes (necesidad, ajuste, responsable, fecha de "
+                   "implementación y verificación).")
     hojas = {"Embudo": emb, "Estados": est_total, "Estados por tipo": est_tipo, "Por tipo": enf}
     hojas.update({("Contacto por tipo" if "tipo" in k.lower() else "Contacto por nivel 7.9"): v
                   for k, v in contacto.items()})
@@ -501,30 +525,34 @@ def grupos(atenea: bool) -> None:
     cols = ["grupo", "cohorte", "docente", "franja", "enrolados", "activos", "en_ritmo_pct", "icp_promedio", "avance",
             "asistencia", *[c for c in g if c.startswith("Nivel ")], "abandonos"]
     g = g[[c for c in cols if c in g]].sort_values("grupo")
-    U.seccion("Por grupo", atenea)
-    U.tabla(U.legible(g), {**U.cfg_legible(g), "avance": st.column_config.NumberColumn("Avance promedio",
-                                                                                       format="percent"),
-                           "asistencia": st.column_config.NumberColumn("Asistencia", format="percent")}, 460)
-    U.seccion("Por docente", atenea)
-    d = R.por_dimension(ahora, "docente")
-    gd = ahora.groupby("docente")["grupo"].nunique().rename("grupos").reset_index()
-    d = gd.merge(d, on="docente", how="right")
-    U.mostrar_tabla(d)
-    U.seccion("Asistencia por sesión", atenea)
-    sesiones = pd.DataFrame()
-    if len(asis):
-        gsel = st.selectbox("Grupo", sorted(asis["grupo"].dropna().unique()), key=f"rgru_g_{atenea}")
-        s = asis[asis["grupo"].eq(gsel)].sort_values("fecha")
-        s = s.assign(pct=s["asistieron"] / (s["asistieron"] + s["no_asistieron"]).replace(0, pd.NA))
-        fig = go.Figure(go.Bar(x=s["fecha"].dt.strftime("%d/%m"), y=s["pct"], marker_color=ui.AZUL,
-                               text=[f"{v:.0%}" if pd.notna(v) else "" for v in s["pct"]],
-                               hovertemplate="%{x}: %{y:.0%}<extra></extra>"))
-        fig.update_layout(yaxis=dict(tickformat=".0%", range=[0, 1.05], title="Asistencia"), xaxis_title="Sesión",
-                          separators=",.")
-        U.grafica(fig, atenea, 300)
-        sesiones = asis.assign(fecha=asis["fecha"].dt.date)
-    else:
-        st.caption("Sin sesiones registradas para este filtro.")
+    pestanas = ui.pestanas(["Por grupo", "Por docente", "Asistencia por sesión"], f"rgru_{atenea}")
+    with pestanas[0]:
+        U.seccion("Por grupo", atenea)
+        U.tabla(U.legible(g), {**U.cfg_legible(g), "avance": st.column_config.NumberColumn("Avance promedio",
+                                                                                           format="percent"),
+                               "asistencia": st.column_config.NumberColumn("Asistencia", format="percent")}, 460)
+    with pestanas[1]:
+        U.seccion("Por docente", atenea)
+        d = R.por_dimension(ahora, "docente")
+        gd = ahora.groupby("docente")["grupo"].nunique().rename("grupos").reset_index()
+        d = gd.merge(d, on="docente", how="right")
+        U.mostrar_tabla(d)
+    with pestanas[2]:
+        U.seccion("Asistencia por sesión", atenea)
+        sesiones = pd.DataFrame()
+        if len(asis):
+            gsel = st.selectbox("Grupo", sorted(asis["grupo"].dropna().unique()), key=f"rgru_g_{atenea}")
+            s = asis[asis["grupo"].eq(gsel)].sort_values("fecha")
+            s = s.assign(pct=s["asistieron"] / (s["asistieron"] + s["no_asistieron"]).replace(0, pd.NA))
+            fig = go.Figure(go.Bar(x=s["fecha"].dt.strftime("%d/%m"), y=s["pct"], marker_color=ui.AZUL,
+                                   text=[f"{v:.0%}" if pd.notna(v) else "" for v in s["pct"]],
+                                   hovertemplate="%{x}: %{y:.0%}<extra></extra>"))
+            fig.update_layout(yaxis=dict(tickformat=".0%", range=[0, 1.05], title="Asistencia"), xaxis_title="Sesión",
+                              separators=",.")
+            U.grafica(fig, atenea, 300)
+            sesiones = asis.assign(fecha=asis["fecha"].dt.date)
+        else:
+            st.caption("Sin sesiones registradas para este filtro.")
     U.descarga({"Grupos": g, "Docentes": d, "Asistencia por sesión": sesiones},
                f"TCF10 · Grupos y docentes al {hoy:%d/%m/%Y}", f"TCF10_grupos_docentes_{hoy:%Y%m%d}.xlsx", atenea,
                f"dl_rgru_{atenea}")

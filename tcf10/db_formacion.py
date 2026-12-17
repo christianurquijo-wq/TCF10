@@ -8,6 +8,7 @@ from tcf10 import config as C
 
 PESTANA_CONTROL = "Control actualización"
 PESTANA_ICP = "Control ICP"
+COLUMNA_OPERADOR = "ESTADO_ESTUDIANTE_OPERADOR"
 SOPORTE_ICP = {"semana_plan": "Semana del plan", "semana_exigida": "Se exigen semanas 1 a",
                "horas_base_acum": "Horas base acumuladas", "linea_base": "% esperado", "pct_real": "% real"}
 PREFIJO_VIEJO = "ICP · "
@@ -172,7 +173,8 @@ def actualizar_libro(gc, sheet_id: str, app: pd.DataFrame, hoy: pd.Timestamp, lo
     return res
 
 
-def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
+def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
+                         fin_semana8: pd.Timestamp | None = None) -> dict:
     from gspread.utils import rowcol_to_a1
     from tcf10.base_atenea import huella
     valores = ws.get_all_values()
@@ -200,6 +202,10 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
     icp_previo = [filas_k[col_est["icp"]] if col_est["icp"] is not None and col_est["icp"] < len(filas_k) else ""
                   for filas_k in valores[t + 1:]]
     hay_soporte = "semana_plan" in app
+    operador = fin_semana8 is not None and "estado" in esc
+    estados_op = []
+    if operador:
+        fin_semana8 = pd.Timestamp(fin_semana8).normalize()
     soporte, cambios_icp, semanas, cohortes_n = [], [], [], []
     from tcf10.seguimiento import _fecha
     ab_h = app.attrs.get("abandonos")
@@ -265,6 +271,10 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
                 sin_cruce.append([str(doc).strip(), "Sin grupo asignado"])
         if escribe_ab and abandono and vals.get("estado") != C.APROBADO and "estado" in esc:
             vals["estado"] = C.ABANDONO
+        if operador:
+            estados_op.append((fila_hoja, vals.get("estado", "")))
+            if vals.get("estado") == C.APROBADO and pd.Timestamp(hoy).normalize() < fin_semana8:
+                vals["estado"] = C.EN_FORMACION
         bloque.append([_json(vals[c]) for c in esc])
         if hay_soporte:
             soporte[-1]["icp_nuevo"] = vals.get("icp", "")
@@ -289,6 +299,16 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
     for i in range(0, len(datos_ab), 3000):
         ws.batch_update(datos_ab[i:i + 3000], value_input_option="USER_ENTERED")
     ws.update(range_name="N3", values=[[semana]], value_input_option="USER_ENTERED")
+    if operador:
+        j = titulos.get(_plano(COLUMNA_OPERADOR))
+        if j is None:
+            j = max((k for k, c in enumerate(valores[t]) if str(c).strip()), default=-1) + 1
+            if hasattr(ws, "col_count") and ws.col_count < j + 1:
+                ws.add_cols(j + 1 - ws.col_count)
+            ws.update(range_name=rowcol_to_a1(t + 1, j + 1), values=[[COLUMNA_OPERADOR]], value_input_option="RAW")
+        datos_op = [{"range": rowcol_to_a1(f_, j + 1), "values": [[_json(e_)]]} for f_, e_ in estados_op]
+        for i in range(0, len(datos_op), 3000):
+            ws.batch_update(datos_op[i:i + 3000], value_input_option="USER_ENTERED")
     if manuales:
         avisos.append(f"{len(manuales)} abandono(s) escritos a mano en la DB Formación que no están en el seguimiento "
                       f"interno (se dejaron): {', '.join(manuales[:10])}{'…' if len(manuales) > 10 else ''}.")

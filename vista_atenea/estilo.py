@@ -52,20 +52,39 @@ h1, h2, h3 {font-family:'Barlow Semi Condensed', sans-serif; color:#141439;}
 @media (max-width: 640px) {.banda-lado {flex-direction:row; align-items:center; flex-wrap:wrap;}}
 .banda-fecha {display:inline-block; background:#05247D; color:#fff; border-radius:20px; padding:4px 12px;
               font-size:.8rem; font-weight:600;}
-.pagina-titulo {font-family:'Barlow Semi Condensed', sans-serif; font-size:1.7rem; font-weight:700; color:#141439;
-                margin:14px 0 0 0;}
+.pagina-titulo {font-family:'Barlow Semi Condensed', sans-serif; font-size:1.9rem; font-weight:700; color:#141439;
+                margin:16px 0 2px 0;}
 .pagina-bajada {color:#4A4F78; margin-bottom:10px;}
-/* Tarjetas de tamaño fijo: mismo alto siempre, textos largos se recortan a 2 líneas */
-.kpi {border-radius:16px; padding:16px 18px 14px 18px; height:152px; display:flex; flex-direction:column;
-      overflow:hidden; box-sizing:border-box;}
-.kpi .k-et {font-size:.78rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap;
-            overflow:hidden; text-overflow:ellipsis;}
-.kpi .k-val {font-family:'Barlow Semi Condensed', sans-serif; font-size:clamp(1.7rem, 2.3vw, 2.5rem); font-weight:700;
-             line-height:1.1; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.kpi .k-nota, .meta .m-nota {font-size:.85rem; margin-top:4px; display:-webkit-box; -webkit-line-clamp:2;
-             -webkit-box-orient:vertical; overflow:hidden;}
-.meta {background:#EEF6F9; border-radius:16px; padding:16px 18px; height:212px; display:flex; flex-direction:column;
-       overflow:hidden; box-sizing:border-box;}
+/* Tarjetas (dic-2026, como la vista interna): rellenas con degradado, MISMO ALTO en cada fila (crecen con la más
+   alta), título y cifra completos (nada de «…»); las cifras largas se achican. */
+.kpi {border-radius:16px; padding:16px 18px 14px 18px; min-height:150px; height:100%; display:flex;
+      flex-direction:column; gap:4px; box-sizing:border-box; position:relative; overflow:hidden;
+      box-shadow:0 6px 16px rgba(20,20,57,.16); transition:transform .15s ease, box-shadow .15s ease;}
+.kpi:hover {transform:translateY(-2px); box-shadow:0 10px 22px rgba(20,20,57,.22);}
+.kpi::after {content:""; position:absolute; right:-28px; bottom:-36px; width:110px; height:110px; border-radius:50%;
+             background:rgba(255,255,255,.10);}
+.kpi .k-et {font-size:.78rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; line-height:1.2;
+            min-height:2.4em; white-space:normal; overflow-wrap:anywhere;}
+.kpi .k-val {font-family:'Barlow Semi Condensed', sans-serif; font-size:clamp(1.6rem, 2.2vw, 2.4rem); font-weight:700;
+             line-height:1.1; white-space:nowrap;}
+.kpi .k-val.larga {font-size:clamp(1.2rem, 1.6vw, 1.65rem); white-space:normal;}
+.kpi .k-nota, .meta .m-nota {font-size:.84rem; line-height:1.3; margin-top:2px;}
+.meta {background:#FFFFFF; border-radius:16px; padding:16px 18px; min-height:212px; height:100%; display:flex;
+       flex-direction:column; box-sizing:border-box; border-top:5px solid #2051A0;
+       box-shadow:0 6px 16px rgba(20,20,57,.10);}
+/* filas de tarjetas: todas las columnas estiran a la más alta */
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) {align-items:stretch; margin-bottom:8px;}
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) > div[data-testid="stColumn"] > div,
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) > div[data-testid="stColumn"] [data-testid="stVerticalBlock"],
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) [data-testid="stElementContainer"]:has(.kpi, .meta),
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) [data-testid="stMarkdown"]:has(.kpi, .meta),
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) [data-testid="stMarkdown"]:has(.kpi, .meta) > div,
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) [data-testid="stMarkdownContainer"]:has(.kpi, .meta) {
+  height:100%; display:flex; flex-direction:column; flex:1 1 auto;}
+div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) .kpi, div[data-testid="stHorizontalBlock"]:has(.kpi, .meta) .meta {
+  flex:1 1 auto;}
+.pagina-titulo {border-left:6px solid #E55B0E; padding-left:.6rem;}
+[data-testid="stMain"] h3 {font-size:1.3rem; line-height:1.25; padding-top:.1rem; padding-bottom:.1rem;}
 .meta .m-pie {margin-top:auto;}
 .meta .m-et {font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#05247D;}
 .meta .m-val {font-family:'Barlow Semi Condensed', sans-serif; font-size:2rem; font-weight:700; color:#141439;}
@@ -98,7 +117,7 @@ h1, h2, h3 {font-family:'Barlow Semi Condensed', sans-serif; color:#141439;}
 }
 @media (max-width: 640px) {
   [class*="st-key-fila"] [data-testid="stColumn"], .st-key-banda [data-testid="stColumn"] {flex: 1 1 100%; min-width: 100%;}
-  .kpi {height: 128px;} .meta {height: 196px;}
+  .kpi {min-height: 128px;} .meta {min-height: 196px;}
   .ficha-nombre {font-size: 1.5rem;}
 }
 </style>
@@ -106,6 +125,7 @@ h1, h2, h3 {font-family:'Barlow Semi Condensed', sans-serif; color:#141439;}
 
 
 def css() -> None:
+    st.markdown(ui.CSS_INTERNA, unsafe_allow_html=True)
     st.markdown(CSS, unsafe_allow_html=True)
 
 
@@ -133,10 +153,12 @@ def pagina(titulo: str, bajada: str = "") -> None:
 
 
 def kpi(etiqueta: str, valor: str, nota: str = "", tono: str = "noche") -> None:
+    import re
     fondo, texto, sec = TONOS.get(tono, TONOS["noche"])
-    st.markdown(f"<div class='kpi' style='background:{fondo};color:{texto}'>"
-                f"<div class='k-et' style='color:{sec}'>{html.escape(etiqueta)}</div>"
-                f"<div class='k-val'>{valor}</div><div class='k-nota' style='color:{sec}'>{nota}</div></div>",
+    larga = " larga" if len(re.sub(r"<[^>]+>", "", str(valor))) > 8 else ""
+    st.markdown(f"<div class='kpi' style='background:linear-gradient(135deg,{fondo} 0%,{ui._oscurecer(fondo, .84)} 100%);"
+                f"color:{texto}'><div class='k-et' style='color:{sec}'>{html.escape(etiqueta)}</div>"
+                f"<div class='k-val{larga}'>{valor}</div><div class='k-nota' style='color:{sec}'>{nota}</div></div>",
                 unsafe_allow_html=True)
 
 
