@@ -968,6 +968,41 @@ def contacto(base: pd.DataFrame, corte: pd.Timestamp) -> tuple[pd.DataFrame, pd.
     return ll.reset_index(drop=True), K.preparar_mensajes(ms, ids), aviso
 
 
+@st.cache_data(ttl=TTL, show_spinner="Leyendo las líneas base de las cohortes…")
+def _detalle_lineas(sheet_id: str) -> tuple[str, list[list]]:
+    import gspread
+    from tcf10 import icp
+    gc = gspread.authorize(_credenciales(["https://www.googleapis.com/auth/spreadsheets.readonly"]))
+    libro = gc.open_by_key(sheet_id)
+    ws = next((w for w in libro.worksheets() if _plano(w.title) == _plano(icp.HOJA_DETALLE)), None)
+    if ws is None:
+        raise ErrorConfiguracion(f"«{libro.title}» no tiene la hoja «{icp.HOJA_DETALLE}».")
+    return libro.title, ws.get_all_values()
+
+
+def lineas_base() -> tuple[dict, dict, dict, list[str]]:
+    from tcf10 import icp
+    inicios = icp.inicios_desde_texto(ajustes.valor("TCF10_ICP_INICIOS"))
+    tablas, origenes, avisos = {}, {}, []
+    if modo_demo():
+        return tablas, inicios, origenes, avisos
+    try:
+        ids = ajustes.lista("DB_FORMACION_IDS")
+    except Exception:
+        ids = []
+    for n, sid in enumerate(ids, start=1):
+        try:
+            titulo, valores = _detalle_lineas(sid)
+            t = icp.tabla_lineas(icp.leer_detalle(valores))
+            if t.empty:
+                raise ValueError("la hoja no trae filas válidas")
+            tablas[n], origenes[n] = t, f"{icp.ORIGEN_DETALLE} · {titulo}"
+        except Exception as e:
+            avisos.append(f"Cohorte {n}: no pude leer «{icp.HOJA_DETALLE}» ({type(e).__name__}: {str(e)[:120]}); "
+                          f"se usa la curva fija.")
+    return tablas, inicios, origenes, avisos
+
+
 @st.cache_data(ttl=min(TTL, 3600), show_spinner="Leyendo el registro de correos…")
 def _correos_crudos(sheet_id: str, pestana: str) -> pd.DataFrame:
     import gspread
@@ -1202,5 +1237,5 @@ def _completar_grupo(benef: pd.DataFrame, avance: pd.DataFrame) -> pd.DataFrame:
 
 def refrescar() -> None:
     for f in (_leer_sheet, _sis_sheet, _formalizacion_cruda, _base_formalizacion, identidades, _asignacion,
-              _seguimiento, _incentivos, _analisis, _correos_crudos):
+              _seguimiento, _incentivos, _analisis, _correos_crudos, _detalle_lineas):
         f.clear()

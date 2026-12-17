@@ -6,7 +6,7 @@ import pandas as pd
 from tcf10 import config as C
 
 NIVELES_RIESGO = C.EN_CURSO
-VERSION = "2026-12-16 abandonos a la fecha de corte"
+VERSION = "2026-12-17 ICP por semanas cerradas y Líneas Base - Detalle"
 
 
 def _n(x) -> str:
@@ -61,10 +61,8 @@ def preparar(benef: pd.DataFrame, avance: pd.DataFrame, cohortes: pd.DataFrame,
         df[c] = pd.to_numeric(df[c], errors="coerce") if c in df else np.nan
     duracion = (fin - inicio).dt.days.clip(lower=1)
     transcurrido = ((hoy - inicio).dt.days / duracion).clip(lower=0, upper=1)
-    dias_grupo = (hoy - inicio).dt.days
-    df["linea_base"] = [C.linea_base(p, n, d) for p, n, d in zip(df.get("perfil", pd.Series("", index=df.index)),
-                                                                  df.get("nivel", pd.Series("", index=df.index)),
-                                                                  dias_grupo)]
+    for c, v in icp_columnas(df, hoy).items():
+        df[c] = v
     df["avance_esperado_h"] = C.HORAS_TOTALES * df["linea_base"]
     df["ritmo"] = np.where(df["avance_esperado_h"] > 0, df["horas_validas"] / df["avance_esperado_h"], np.nan)
     df["transcurrido"] = transcurrido
@@ -84,6 +82,21 @@ def preparar(benef: pd.DataFrame, avance: pd.DataFrame, cohortes: pd.DataFrame,
         [df["culmino"], df["riesgo"].isin(C.PROB_CULMINAR)],
         [1.0, df["riesgo"].map(C.PROB_CULMINAR).fillna(0)], default=0.0)
     return df
+
+
+def icp_columnas(df: pd.DataFrame, hoy: pd.Timestamp) -> pd.DataFrame:
+    from tcf10 import icp
+    try:
+        from tcf10 import data
+        tablas, inicios, origenes, _ = data.lineas_base()
+    except Exception:
+        tablas, inicios, origenes = {}, {}, {}
+    return icp.columnas(df, hoy, tablas, inicios, origenes)
+
+
+def linea_base_persona(f, fechas) -> list[float]:
+    base = pd.DataFrame([{k: f.get(k) for k in ("cohorte", "perfil", "nivel", "fecha_inicio")}])
+    return [float(icp_columnas(base, pd.Timestamp(x))["linea_base"].iloc[0]) for x in fechas]
 
 
 def avance_frente_esperado(f: pd.Series) -> float | None:

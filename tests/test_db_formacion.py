@@ -33,6 +33,7 @@ class Libro:
     def __init__(self):
         self.ws = Hoja()
         self.control = None
+        self.pestanas = {}
 
     def worksheets(self):
         return [self.ws]
@@ -49,7 +50,9 @@ class Libro:
                 pass
 
             def update(self, range_name, values, value_input_option=None):
-                libro.control = values
+                libro.pestanas[nombre] = values
+                if nombre == "Control actualización":
+                    libro.control = values
         return Control()
 
 
@@ -182,3 +185,41 @@ def test_abandono_del_10_nov_sale_en_todos_los_cortes_desde_esa_fecha():
             assert r["_enlaces"] == [(8, 23, ["https://drive.google.com/e1"])]
         else:
             assert escrito["V8"] == "N.A." and escrito["V9"] == "N.A."
+
+
+def test_soporte_del_icp_va_en_control_icp_y_no_en_seg_formacion():
+    class HojaICP(Hoja):
+        def __init__(self):
+            super().__init__()
+            self.valores[6] = self.valores[6] + ["ICP · SEMANA DEL PLAN"]
+            for f in self.valores[7:]:
+                f.append("")
+            self.valores[7][19] = "0.5"
+            self.borradas = []
+
+        def delete_columns(self, j):
+            self.borradas.append(j)
+            for f in self.valores:
+                if len(f) >= j:
+                    del f[j - 1]
+
+    libro = Libro()
+    libro.ws = HojaICP()
+    gc = type("GC", (), {"open_by_key": lambda self, _id: libro})()
+    app = pd.DataFrame({
+        "huella": huella(pd.Series(["1000000003"])), "grupo": ["M0136"], "inicio": [pd.Timestamp("2026-11-10")],
+        "fin": [pd.Timestamp("2026-12-29")], "sinc": [12.0], "asinc": [33.0], "en_sis": [True], "icp": [1.25],
+        "estado_db": ["En formación"], "cohorte_n": [2], "semana_plan": [4], "semana_exigida": [3],
+        "horas_base_acum": [36.0], "linea_base": [0.4], "pct_real": [0.5]}).set_index("huella")
+    app["pct"] = 0.5
+    r = D.actualizar_libro(gc, "x", app, pd.Timestamp("2026-12-01"), log=lambda *_: None)
+    ws = libro.ws
+    assert ws.borradas == [22] and len(ws.valores[6]) == 21
+    assert ws.escrito["N3"] == [[4]] and not any(k.startswith(("V", "W", "X", "Y", "Z")) for k in ws.escrito)
+    ctrl = libro.pestanas["Control ICP"]
+    assert ctrl[1][0].startswith("Cohorte 2") and "Se exigen las semanas 1 a 3" in ctrl[1][2]
+    i = next(k for k, f in enumerate(ctrl) if f[:2] == ["NUMERO_DOCUMENTO", "Semana del plan"])
+    assert ctrl[i + 1][:7] == ["1000000003", 4, 3, 36.0, 0.4, 0.5, 1.25]
+    j = next(k for k, f in enumerate(ctrl) if f[:2] == ["NUMERO_DOCUMENTO", "ICP anterior"])
+    assert ctrl[j + 1][:4] == ["1000000003", 0.5, 1.25, 0.75]
+    assert r["semana"] == 4

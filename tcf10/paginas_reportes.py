@@ -107,10 +107,9 @@ def cortes(atenea: bool) -> None:
     U.bloque_indicadores(i, ip, atenea, "rcor")
 
     U.seccion("Avance frente al ritmo esperado por programa y nivel", atenea)
-    dias = (f - ini[coh]).days
     filas = []
     for (p, nv), g in ahora[ahora["enrolado"]].groupby(["perfil", "nivel"]):
-        lb = C.linea_base(p, nv, dias)
+        lb = float(pd.to_numeric(g["linea_base"], errors="coerce").mean())
         act = g[g["activo"]]
         filas.append({"Programa": p, "Nivel": nv, "Enrolados": len(g), "Activos": len(act),
                       "Línea base a la fecha": lb,
@@ -122,7 +121,8 @@ def cortes(atenea: bool) -> None:
     ritmo = pd.DataFrame(filas)
     U.tabla(ritmo, {c: st.column_config.NumberColumn(format="percent") for c in
                     ("Línea base a la fecha", "Avance promedio (activos)", "ICP promedio (activos)", "% en ritmo")})
-    st.caption("Ritmo esperado = línea base del curso y nivel (la misma del ICP y del estado de la DB Formación).")
+    st.caption("Ritmo esperado = horas base acumuladas de las semanas cerradas del curso y nivel según «Líneas Base - "
+               "Detalle» de la cohorte ÷ 90 h (el mismo % esperado del ICP y de la DB Formación).")
 
     c1, c2 = st.columns(2, gap="large")
     with c1:

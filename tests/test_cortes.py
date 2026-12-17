@@ -99,7 +99,10 @@ class Libro:
                 pass
 
             def update(self, range_name, values, value_input_option=None):
-                libro.control = values
+                if nombre == "Control actualización":
+                    libro.control = values
+                else:
+                    libro.control_icp = values
         return Control()
 
     def values_batch_update(self, body):
@@ -154,6 +157,7 @@ def test_generar_uno_copia_escribe_fija_hoy_y_congela(app):
                                "values": [['=IF(DATE(2026,11,1)>E4,"Terminó","Activo")']]}]
     assert libro.pegados[0]["copyPaste"]["pasteType"] == "PASTE_VALUES"
     assert "Corte semanal al domingo 01/11/2026" in libro.control[0][0]
+    assert not hasattr(libro, "control_icp")
     assert r["estado"] == "generado" and not sesion.papelera
 
 
@@ -265,3 +269,20 @@ def test_copias_de_version_anterior_se_rehacen():
     assert [p for _, p in pend[T("2026-11-22")]] == ["diario"] and not salt
     pend, salt = K.plan([c], viejo, tipos="diario", rehacer_viejos=False)
     assert not pend and salt[0]["estado"] == "ya existía"
+
+
+def test_el_corte_no_lleva_control_icp():
+    borradas = []
+
+    class W:
+        def __init__(self, t):
+            self.title = t
+
+    class L:
+        def worksheets(self):
+            return [W("Seg.Formación TCF10 C1"), W("Control ICP"), W("Control actualización")]
+
+        def del_worksheet(self, w):
+            borradas.append(w.title)
+    K.quitar_pestana(L(), "Control ICP")
+    assert borradas == ["Control ICP"]

@@ -76,6 +76,8 @@ REPORTES_INTERNOS = [
             url_path="interno-grupos-docentes"),
     st.Page("tablero/19_Evidencias_formacion.py", title="Evidencias de formación", icon=":material/video_library:",
             url_path="interno-evidencias"),
+    st.Page("tablero/20_Revision_ICP.py", title="Revisión del ICP", icon=":material/fact_check:",
+            url_path="interno-revision-icp"),
 ]
 MENU_ATENEA = {"Seguimiento": PAGINAS_ATENEA, "Reportes del contrato": REPORTES_ATENEA}
 MENU_INTERNO = {"Seguimiento": PAGINAS_INTERNAS, "Reportes del contrato": REPORTES_INTERNOS}

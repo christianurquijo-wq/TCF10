@@ -16,7 +16,7 @@ TZ = "America/Bogota"
 PERIODICIDADES = ("diario", "semanal", "mensual")
 SUBCARPETA = {"diario": "Diario", "semanal": "Semanal", "mensual": "Mensual"}
 DIA_MES = 25
-VERSION_CORTE = "2026-12-14 abandonos-por-documento"
+VERSION_CORTE = "2026-12-17 icp-semanas-cerradas-detalle"
 HORA_CUMPLIDO = 23
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _HOY_RE = re.compile(r"\b(TODAY|HOY)\(\s*\)", re.I)
@@ -63,6 +63,7 @@ class Cohorte:
     fin: pd.Timestamp | None
     personas: int = 0
     fechas: dict[str, list[pd.Timestamp]] = field(default_factory=dict)
+    inicio_plan: pd.Timestamp | None = None
 
     @property
     def domingos(self) -> list[pd.Timestamp]:
@@ -73,10 +74,9 @@ class Cohorte:
         return primer_domingo_desde(self.fin) if self.fin is not None else None
 
     def semana(self, corte) -> int:
-        if self.inicio is None:
-            return 1
-        dias = (pd.Timestamp(corte).normalize() - self.inicio).days
-        return int(min(C.SEMANAS_PLAN, max(1, dias // 7 + 1)))
+        from tcf10 import icp
+        inicio = self.inicio_plan if self.inicio_plan is not None else self.inicio
+        return max(1, icp.semana_plan(inicio, corte)) if inicio is not None else 1
 
 
 def calendario(inicios: pd.Series, fines: pd.Series) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
@@ -282,21 +282,29 @@ def fijar_hoy_y_congelar(libro, corte: pd.Timestamp) -> list[str]:
 
 
 def cohortes(gc, hasta, log=print) -> list[Cohorte]:
+    from tcf10 import data
     vivo = D.datos_app()
+    inicios = data.lineas_base()[1]
     out = []
-    for sid in D.ids_archivos():
+    for n, sid in enumerate(D.ids_archivos(), start=1):
         libro = gc.open_by_key(sid)
         hu = D.documentos(D.hoja_seguimiento(libro))
         sub = vivo.loc[vivo.index.intersection(hu)]
         sub = sub[sub["en_sis"]]
         inicio, fin = calendario(sub["inicio"], sub["fin"])
-        c = Cohorte(sid, libro.title, inicio, fin, int(len(hu)))
+        c = Cohorte(sid, libro.title, inicio, fin, int(len(hu)), inicio_plan=inicios.get(n))
         c.fechas = fechas_cohorte(inicio, fin, hasta)
         log(f"{c.titulo}: inicio {inicio:%d/%m/%Y} · fin {fin:%d/%m/%Y} · cumplidos {len(c.fechas['diario'])} "
             f"día(s), {len(c.fechas['semanal'])} domingo(s), {len(c.fechas['mensual'])} corte(s) del 25"
             if inicio is not None else f"{c.titulo}: sin fechas de grupo, no hay cortes que generar")
         out.append(c)
     return out
+
+
+def quitar_pestana(libro, nombre: str) -> None:
+    for w in libro.worksheets():
+        if w.title == nombre:
+            libro.del_worksheet(w)
 
 
 def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, carpeta: str, log=print,
@@ -312,8 +320,11 @@ def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, 
     try:
         libro = gc.open_by_key(copia["id"])
         ws = D.hoja_seguimiento(libro)
+        D.quitar_columnas_viejas(ws)
         res = D.escribir_seguimiento(ws, app, corte)
         D._control(libro, res.pop("_sin_cruce"), corte, titulo=f"{que} · generado {marca}")
+        res.pop("_icp", None)
+        quitar_pestana(libro, D.PESTANA_ICP)
         avisos = res.pop("avisos", []) + fijar_hoy_y_congelar(libro, corte)
         D.enlazar(ws, res.pop("_enlaces", []))
     except Exception:

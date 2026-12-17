@@ -7,6 +7,10 @@ import pandas as pd
 from tcf10 import config as C
 
 PESTANA_CONTROL = "Control actualización"
+PESTANA_ICP = "Control ICP"
+SOPORTE_ICP = {"semana_plan": "Semana del plan", "semana_exigida": "Se exigen semanas 1 a",
+               "horas_base_acum": "Horas base acumuladas", "linea_base": "% esperado", "pct_real": "% real"}
+PREFIJO_VIEJO = "ICP · "
 COLUMNAS = {
     "documento": "NUMERO_DOCUMENTO",
     "grupo": "GRUPO DE FORMACIÓN",
@@ -82,6 +86,8 @@ def datos_app(hoy: pd.Timestamp | None = None, al_corte: bool = False) -> pd.Dat
     })
     out["pct"] = ((out["sinc"] + out["asinc"]) / C.HORAS_TOTALES).clip(0, 1)
     out["icp"] = pd.to_numeric(df["icp"], errors="coerce") if "icp" in df else float("nan")
+    for c in ("cohorte_n", "semana_plan", "semana_exigida", "horas_base_acum", "linea_base", "pct_real"):
+        out[c] = df[c].values if c in df else None
     out["estado_db"] = df["riesgo"].astype(object) if "riesgo" in df else None
     from tcf10 import seguimiento
     seg, aviso = data._seguimiento() if data.modo() == "completo" else (pd.DataFrame(), "")
@@ -152,10 +158,12 @@ def documentos(ws) -> pd.Series:
 def actualizar_libro(gc, sheet_id: str, app: pd.DataFrame, hoy: pd.Timestamp, log=print) -> dict:
     libro = gc.open_by_key(sheet_id)
     ws = hoja_seguimiento(libro)
+    quitar_columnas_viejas(ws)
     res = escribir_seguimiento(ws, app, hoy)
     sin_cruce = res.pop("_sin_cruce")
     enlazar(ws, res.pop("_enlaces"))
     _control(libro, sin_cruce, hoy)
+    control_icp(libro, res.pop("_icp"), hoy)
     res = {"archivo": libro.title, **res}
     log(f"{res['archivo']} · {res['pestana']}: {res['personas']} personas, {res['sin_cruce']} sin cruce, "
         f"{res['abandonos']} abandonos, semana {res['semana']}")
@@ -189,6 +197,10 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
     if "icp" in app and any(j is None for j in col_est.values()):
         avisos.append("No encontré la columna ICP o ESTADO_ESTUDIANTE: no se escribió.")
     col = {**col, **{k: j for k, j in col_est.items() if j is not None}}
+    icp_previo = [filas_k[col_est["icp"]] if col_est["icp"] is not None and col_est["icp"] < len(filas_k) else ""
+                  for filas_k in valores[t + 1:]]
+    hay_soporte = "semana_plan" in app
+    soporte, cambios_icp, semanas, cohortes_n = [], [], [], []
     from tcf10.seguimiento import _fecha
     ab_h = app.attrs.get("abandonos")
     datos_ab, enlaces, n_ab, manuales = [], [], 0, []
@@ -224,6 +236,18 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
                 datos_ab.append({"range": rowcol_to_a1(fila_hoja, col_ab[c] + 1), "values": [[_json(v)]]})
             if links:
                 enlaces.append((fila_hoja, col_ab["ab_enlace"], links))
+        if hay_soporte:
+            if r is None or not bool(r["en_sis"]):
+                fila_sop = {k_: "" for k_ in SOPORTE_ICP}
+            else:
+                fila_sop = {k_: "" if _vacio(r.get(k_)) else (int(r[k_]) if k_.startswith("semana") else
+                                                              round(float(r[k_]), 4)) for k_ in SOPORTE_ICP}
+                if not _vacio(r.get("semana_plan")):
+                    semanas.append(int(r["semana_plan"]))
+                if not _vacio(r.get("cohorte_n")):
+                    cohortes_n.append(int(r["cohorte_n"]))
+            fila_sop["documento"] = str(doc).strip()
+            soporte.append(fila_sop)
         if r is None or not bool(r["en_sis"]):
             vals = {"grupo": "", "inicio": "", "fin": "", "sinc": 0, "asinc": 0, "pct": 0, "icp": "",
                     "estado": NO_APLICA}
@@ -242,9 +266,20 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
         if escribe_ab and abandono and vals.get("estado") != C.APROBADO and "estado" in esc:
             vals["estado"] = C.ABANDONO
         bloque.append([_json(vals[c]) for c in esc])
+        if hay_soporte:
+            soporte[-1]["icp_nuevo"] = vals.get("icp", "")
+            soporte[-1]["estado"] = vals.get("estado", "")
+        if "icp" in esc:
+            previo_k = _numero(icp_previo[k], 4) if not _vacio(icp_previo[k]) and not str(icp_previo[k]).startswith(
+                ("#", "=")) else None
+            nuevo_k = vals.get("icp")
+            nuevo_k = None if nuevo_k in ("", None) else float(nuevo_k)
+            if (previo_k is None) != (nuevo_k is None) or (previo_k is not None and abs(nuevo_k - previo_k) >= 0.005):
+                cambios_icp.append([str(doc).strip(), previo_k, nuevo_k,
+                                    None if previo_k is None or nuevo_k is None else round(nuevo_k - previo_k, 4)])
         for c in esc:
             datos.append({"range": rowcol_to_a1(fila_hoja, col[c] + 1), "values": [[_json(vals[c])]]})
-    semana = semana_cohorte(pd.Series(inicios), hoy)
+    semana = (int(pd.Series(semanas).mode().iloc[0]) if semanas else semana_cohorte(pd.Series(inicios), hoy))
     indices = [col[c] for c in esc]
     if bloque and indices == list(range(indices[0], indices[0] + len(indices))):
         ws.update(range_name=rowcol_to_a1(t + 2, indices[0] + 1), values=bloque, value_input_option="USER_ENTERED")
@@ -259,7 +294,9 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp) -> dict:
                       f"interno (se dejaron): {', '.join(manuales[:10])}{'…' if len(manuales) > 10 else ''}.")
     return {"pestana": ws.title, "personas": int(sum(1 for d in docs if str(d).strip())),
             "sin_cruce": len(sin_cruce), "semana": semana, "abandonos": int(n_ab), "avisos": avisos,
-            "_sin_cruce": sin_cruce, "_enlaces": enlaces}
+            "_sin_cruce": sin_cruce, "_enlaces": enlaces,
+            "_icp": {"cohorte": int(pd.Series(cohortes_n).mode().iloc[0]) if cohortes_n else None,
+                     "semana": semana, "cambios": cambios_icp, "personas": soporte}}
 
 
 def enlazar(ws, enlaces: list[tuple[int, int, list[str]]]) -> None:
@@ -294,6 +331,84 @@ def _control(libro, sin_cruce: list[list[str]], hoy: pd.Timestamp, titulo: str |
     titulo = titulo or f"Actualizado {marca}"
     filas = [[f"{titulo} · {len(sin_cruce)} personas sin cruce (grupo y fechas vacíos, 0 h)", "", ""],
              ["NUMERO_DOCUMENTO", "Motivo", ""]] + [r + [""] for r in sin_cruce]
+    ws.update(range_name="A1", values=filas, value_input_option="RAW")
+
+
+def quitar_columnas_viejas(ws) -> int:
+    valores = ws.get_all_values()
+    t = _fila_titulos(valores)
+    js = [j for j, c in enumerate(valores[t]) if str(c).strip().startswith(PREFIJO_VIEJO)]
+    for j in sorted(js, reverse=True):
+        ws.delete_columns(j + 1)
+    return len(js)
+
+
+def control_icp(libro, info: dict, hoy: pd.Timestamp) -> None:
+    import gspread
+    from tcf10 import data, icp
+    tablas, inicios, origenes, avisos = data.lineas_base()
+    n = info.get("cohorte")
+    tabla = tablas.get(n) if n is not None else None
+    origen = origenes.get(n, icp.ORIGEN_DETALLE) if tabla is not None else icp.ORIGEN_FIJO
+    if tabla is None:
+        tabla = icp.tabla_fija()
+    firma = "|".join(f"{r.curso}/{r.nivel}/{r.semana}:{r.horas_acum:.2f}" for r in tabla.itertuples())
+    firma = str(abs(hash(firma)) % 10**10)
+    try:
+        ws = libro.worksheet(PESTANA_ICP)
+        previa = (ws.get_all_values() or [[""]])[0]
+        firma_previa = previa[-1] if previa else ""
+    except gspread.exceptions.WorksheetNotFound:
+        ws = libro.add_worksheet(PESTANA_ICP, rows=400, cols=8)
+        firma_previa = ""
+    semana = int(info.get("semana") or 0)
+    exigida = icp.semana_exigida(semana)
+    marca = pd.Timestamp.now(tz="America/Bogota").strftime("%Y-%m-%d %H:%M")
+    ini = inicios.get(n)
+    cambio = bool(firma_previa) and firma_previa != firma
+    filas = [[f"Control del ICP · corte {pd.Timestamp(hoy):%Y-%m-%d} 11:59 p. m. · actualizado {marca}", "", "", "", "",
+              "", "", firma],
+             [f"Cohorte {n or '?'} · inicio del plan {ini:%Y-%m-%d}" if ini is not None else f"Cohorte {n or '?'}",
+              f"Semana del plan: {semana}", f"Se exigen las semanas 1 a {exigida}", f"Origen: {origen}", "", "", "",
+              ""],
+             ["⚠ La línea base cambió desde la última actualización" if cambio else "", "", "", "", "", "", "", ""],
+             ["ICP = (horas válidas ÷ 90 h) ÷ (horas base acumuladas de las semanas exigidas ÷ 90 h). Semana 1: se "
+              "exige la semana 1 completa; desde la 2, solo las semanas cerradas (domingo 11:59 p. m.).",
+              "", "", "", "", "", "", ""],
+             ["", "", "", "", "", "", "", ""],
+             ["Curso", "Nivel", "Semana", "Horas de la semana", "Horas acumuladas", "% esperado acumulado",
+              "Exigida a esta fecha", ""]]
+    for r in tabla.sort_values(["curso", "nivel", "semana"]).itertuples():
+        filas.append([r.curso, r.nivel, int(r.semana), round(r.horas_semana, 2), round(r.horas_acum, 2),
+                      round(r.pct_acum, 4), "Sí" if r.semana == exigida else "", ""])
+    totales = tabla[tabla["semana"] == icp.SEMANAS]
+    raros = totales[(totales["horas_acum"] - C.HORAS_TOTALES).abs() > 0.5]
+    filas += [["", "", "", "", "", "", "", ""]]
+    for r in raros.itertuples():
+        filas.append([f"⚠ {r.curso} {r.nivel}: el Detalle suma {r.horas_acum:.2f} h en las 8 semanas (se esperan "
+                      f"{C.HORAS_TOTALES:g} h)", "", "", "", "", "", "", ""])
+    personas = info.get("personas") or []
+    filas += [["", "", "", "", "", "", "", ""],
+              [f"Detalle por participante ({len(personas)}): ICP = % real ÷ % esperado", "", "", "", "", "", "", ""],
+              ["NUMERO_DOCUMENTO", "Semana del plan", "Se exigen semanas 1 a", "Horas base acumuladas", "% esperado",
+               "% real", "ICP", "Estado"]]
+    for p_ in personas:
+        filas.append([p_.get("documento", ""), p_.get("semana_plan", ""), p_.get("semana_exigida", ""),
+                      p_.get("horas_base_acum", ""), p_.get("linea_base", ""), p_.get("pct_real", ""),
+                      p_.get("icp_nuevo", ""), p_.get("estado", "")])
+    cambios = info.get("cambios") or []
+    filas += [["", "", "", "", "", "", "", ""],
+              [f"Participantes cuyo ICP cambió frente a lo que había en la hoja: {len(cambios)}", "", "", "", "", "",
+               "", ""],
+              ["NUMERO_DOCUMENTO", "ICP anterior", "ICP nuevo", "Diferencia", "", "", "", ""]]
+    for c in sorted(cambios, key=lambda x: -abs(x[3] or 0)):
+        filas.append([c[0], "" if c[1] is None else c[1], "" if c[2] is None else c[2],
+                      "" if c[3] is None else c[3], "", "", "", ""])
+    for a in avisos:
+        filas.append([a, "", "", "", "", "", "", ""])
+    ws.clear()
+    if hasattr(ws, "row_count") and ws.row_count < len(filas) + 5:
+        ws.add_rows(len(filas) + 5 - ws.row_count)
     ws.update(range_name="A1", values=filas, value_input_option="RAW")
 
 

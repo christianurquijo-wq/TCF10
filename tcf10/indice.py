@@ -80,6 +80,9 @@ PAGINAS: dict[str, Pagina] = {p.url: p for p in [
     Pagina("interno-evidencias", "tablero/19_Evidencias_formacion.py", "Evidencias de formación", "interna",
            "Videos de evidencia (formulario n8n) y reporte de avance por lección para Atenea, con descarga CSV.", "evid",
            ("interno-uso-plataforma", "interno-bases-formacion")),
+    Pagina("interno-revision-icp", "tablero/20_Revision_ICP.py", "Revisión del ICP", "interna",
+           "Cálculo del ICP paso a paso por participante, línea base de cada cohorte y reporte por cohorte y semana.",
+           "icp", ("interno-avance", "interno-bases-formacion")),
     Pagina("indice", "vista_atenea/0_Indice.py", "Índice", "atenea", "Buscador y mapa de todo lo que hay en el tablero."),
     Pagina("resumen", "vista_atenea/1_Resumen.py", "Resumen", "atenea",
            "Cifras generales, estado de formación, caracterización y metas del contrato.", None,
@@ -377,6 +380,19 @@ ENTRADAS: list[Entrada] = [
     _e("interno-evidencias", "Presentados y no presentados a ATENEA", L,
        "Filtro por historial de envíos de cada curso (pestaña «ENVÍOS ATENEA» del seguimiento interno).",
        "Anexo 5 · Datos e información", "Reporte por lección", "fecha de envio no presentados pendientes atenea"),
+    _e("interno-revision-icp", "ICP paso a paso por participante", L,
+       "Semana del plan, semanas exigidas, horas base acumuladas, % esperado, horas válidas, % real e ICP, con "
+       "buscador, filtros y CSV. ICP = (horas válidas ÷ 90) ÷ (horas base acumuladas de las semanas cerradas ÷ 90).",
+       "Anexo 1 · ICP (R12) · Estrategia 7.9", "Por participante",
+       "icp indice cumplimiento plan avance esperado linea base calculo"),
+    _e("interno-revision-icp", "Línea base de cada cohorte", T,
+       "Horas acumuladas por curso, nivel y semana leídas de «Líneas Base - Detalle» de la DB Formación de cada "
+       "cohorte (columna Horas Decimal); marca las semanas exigidas a la fecha y avisa si un curso no suma 90 h.",
+       "Anexo 1 · ICP", "Línea base por cohorte", "lineas base detalle horas decimal semana plan"),
+    _e("interno-revision-icp", "Reporte del ICP por cohorte y semana", D,
+       "Excel con el ICP de cada participante al cierre de la semana elegida (domingo 11:59 p. m.), resumen por "
+       "programa y nivel y la línea base usada. Pide confirmación antes de generar.", "Anexo 1 · ICP",
+       "Reporte por cohorte y semana", "reporte icp semana cohorte excel"),
     *_reportes(""),
 ]
 
@@ -506,6 +522,13 @@ _INT = {
         ("¿Cómo genero el video de evidencias?", "¿Cuánto avanzó cada aprobado en cada lección?"),
         (("Videos de evidencia", "Formulario n8n que genera el video completo."),
          ("Reporte por lección", "Progreso y tiempo por curso y lección, con descarga CSV."))),
+    "interno-revision-icp": Ficha(
+        "fact_check", S, "Cómo se calcula el ICP de cada participante, con la línea base de cada cohorte.",
+        ("¿Por qué esta persona tiene este ICP?", "¿Qué horas exige el plan esta semana?",
+         "¿Cómo estaba el ICP de la cohorte al cierre de una semana?"),
+        (("Por participante", "Cálculo paso a paso, filtros, buscador y CSV."),
+         ("Línea base por cohorte", "Horas acumuladas por curso, nivel y semana del Detalle."),
+         ("Reporte por cohorte y semana", "Excel al cierre de la semana, con confirmación."))),
 }
 _AT = {
     "indice": Ficha("travel_explore", S, "Encuentra cualquier dato del tablero y llega a él con un clic."),

@@ -97,18 +97,20 @@ else:
                     fill="tozeroy", fillcolor="rgba(32,81,160,.10)")
     fig.add_scatter(x=d.index, y=d["sinc"], name=C.ETQ_SINC, mode="lines", line=dict(color=ui.AZUL, width=2))
     fig.add_scatter(x=d.index, y=d["asinc"], name=C.ETQ_ASINC, mode="lines", line=dict(color=ui.NARANJA, width=2))
+    from tcf10 import metrics
     plan_x = pd.date_range(inicio, inicio + pd.Timedelta(days=7 * C.SEMANAS_PLAN), freq="D")
-    plan_y = [C.HORAS_TOTALES * C.linea_base(f.get("perfil"), f.get("nivel"), (x - inicio).days) for x in plan_x]
-    fig.add_scatter(x=plan_x, y=plan_y, name="Plan del curso (línea base)", mode="lines",
-                    line=dict(color="#7A8199", width=2, dash="dot"))
+    plan_y = [C.HORAS_TOTALES * v for v in metrics.linea_base_persona(f, plan_x)]
+    fig.add_scatter(x=plan_x, y=plan_y, name="Plan del curso (exigido por el ICP)", mode="lines",
+                    line=dict(color="#7A8199", width=2, dash="dot", shape="hv"))
     fig.add_hline(y=C.HORAS_CULMINACION, line_dash="dash", line_color=ui.NARANJA,
                   annotation_text=f"Aprobación (70 %): {ui.num(C.HORAS_CULMINACION)} h", annotation_position="top left")
     fig.update_layout(yaxis_title="Horas acumuladas", hovermode="x unified", legend=dict(orientation="h", y=1.12),
                       xaxis=dict(range=[inicio, max(fin, inicio + pd.Timedelta(days=7 * C.SEMANAS_PLAN)) if pd.notna(fin) else hoy]), separators=",.")
     ui.grafica_atenea(fig, 360)
     st.caption("Sincrónico (asistencia): sesiones asistidas con el docente. Asincrónico (contenidos): horas acreditadas en la plataforma, "
-               "distribuidas según los días de ingreso. La línea punteada es la línea base del plan del curso (horas "
-               "que el plan espera cubiertas cada día); el ICP compara las horas completadas con ella.")
+               "distribuidas según los días de ingreso. La línea punteada son las horas que exige el ICP: la semana 1 "
+               "completa y después las semanas ya cerradas (domingo 11:59 p. m.) según la línea base del curso; el ICP "
+               "compara las horas completadas con ella.")
 
 izq, der = st.columns([1.35, 1])
 with izq:
