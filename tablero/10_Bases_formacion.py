@@ -145,7 +145,7 @@ if not carpeta:
     st.stop()
 
 
-@st.cache_data(ttl=300, show_spinner="Revisando cortes…")
+@st.cache_resource(ttl=300, show_spinner="Revisando cortes…")
 def _estado():
     return cortes.estado()
 
