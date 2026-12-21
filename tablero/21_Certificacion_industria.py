@@ -91,8 +91,9 @@ def _franja(d: pd.DataFrame, titulo: str) -> None:
 
 
 st.markdown(f"**Fecha de corte: {corte:%d/%m/%Y}**")
-for niv, d in f.groupby("nivel_ci", sort=True):
-    _franja(d, f"{niv[0].upper()}{niv[1:]}")
+for niv in sorted(f["nivel_ci"].dropna().unique(), key=CI.orden_nivel):
+    n = CI.orden_nivel(niv)[0]
+    _franja(f[f["nivel_ci"].eq(niv)], f"{str(n) + '. ' if n < 9 else ''}{niv[0].upper()}{niv[1:]}")
 
 culminados = int(df["culmino"].sum()) if "culmino" in df else 0
 cert_aprob = int(t.loc[t["certificado"] & t["aprobado_tcf10"], "id_sis"].nunique())
@@ -108,7 +109,7 @@ for nombre, d in (("Todos los inscritos", f), ("Aprobados TCF10", f[f["aprobado_
     filas.append({"Grupo": nombre, "Inscritos": r["inscritos"], "Con actividad": r["con_actividad"],
                   "Simulación 1": r["simulacion_1"], "Simulación 2": r["simulacion_2"],
                   "Entregaron": r["entregaron"], "Certificados": r["certificados"],
-                  "% certificados": r["certificados"] / r["inscritos"] if r["inscritos"] else None})
+                  "% certificados": r["certificados"] / r["inscritos"] if r["inscritos"] else 0.0})
 st.dataframe(pd.DataFrame(filas), hide_index=True, width="stretch",
              column_config={"% certificados": st.column_config.NumberColumn(format="percent")})
 

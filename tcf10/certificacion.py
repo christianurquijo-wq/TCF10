@@ -30,10 +30,10 @@ CREATE TEMP FUNCTION es_certificacion_auxiliar(programa STRING, curso STRING) AS
   AND REGEXP_CONTAINS(normalizar_aux(curso), r'\bbasico\b')
   AND NOT REGEXP_CONTAINS(normalizar_aux(curso), r'\bmarketing\b')
 );
--- Sin el ID del curso de Marketing (TCF10_CI_CURSO_MARKETING) se reconoce por el nombre.
+-- Todos los cursos de Certificación Industria, de cualquier nivel y programa (dic-2026), más el de Marketing por su ID.
 CREATE TEMP FUNCTION es_certificacion(course_id STRING, programa STRING, curso STRING, id_marketing STRING) AS (
   course_id = id_marketing OR es_certificacion_auxiliar(programa, curso)
-  OR (id_marketing = '' AND REGEXP_CONTAINS(normalizar_aux(curso), r'\bcertificacion(?:es)?\b.*\bindustria\b.*\bbasico\b.*\bmarketing\b'))
+  OR REGEXP_CONTAINS(normalizar_aux(curso), r'\bcertificacion(?:es)?\b.*\bindustria\b')
 );
 """
 
@@ -243,7 +243,17 @@ def sql_reporte(vistas: str, crudo: str | None, ids: dict, excl: str) -> str:
 
 def curso_corto(nombre: str) -> str:
     t = str(nombre or "")
-    return t.split(" - ", 1)[1].strip() if " - " in t else t
+    prog = t.split(" - ", 1)[1].strip() if " - " in t else t
+    m = re.search(r"nivel\s+([a-záéíóúñ]+)", t, re.I)
+    return f"{prog} ({m.group(1).lower()})" if m else prog
+
+
+ORDEN_NIVELES = {"básico": 1, "basico": 1, "intermedio": 2, "avanzado": 3}
+
+
+def orden_nivel(nivel_ci: str) -> tuple[int, str]:
+    n = str(nivel_ci or "").lower().replace("nivel ", "").strip()
+    return (ORDEN_NIVELES.get(n, 9), n)
 
 
 def nivel(nombre: str) -> str:
@@ -396,6 +406,8 @@ def demo(ids: list[int], semilla: int = 5, hasta: pd.Timestamp | None = None) ->
     elegidos = list(rng.choice(ids, size=min(len(ids), 165), replace=False)) if ids else []
     for i, pid in enumerate(elegidos):
         curso, programa, letra = cursos[0] if i % 5 < 3 else cursos[1]
+        if i % 7 == 0:
+            curso, letra = curso.replace("nivel básico", "nivel intermedio"), letra + "I"
         grupo = f"{letra}01{i % 6 + 1:02d}-CI"
         avance = rng.uniform(0, 1.1)
         paso = 0

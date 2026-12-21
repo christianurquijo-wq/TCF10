@@ -82,7 +82,10 @@ def test_sql_completa_y_simple():
 def test_notas_y_demo():
     assert CI._nota("100 | 87.5") == 100 and pd.isna(CI._nota("2026-05-12")) and pd.isna(CI._nota(None))
     p = CI.por_persona(CI.demo(list(range(1, 400))), C.LECCION_CERTIFICADO)
-    assert len(p) == 165 and p["certificado"].any() and CI.curso_corto(MKT) == "Marketing"
+    assert len(p) == 165 and p["certificado"].any() and CI.curso_corto(MKT) == "Marketing (básico)"
+    niveles = ["Nivel avanzado", "Nivel básico", "Sin nivel", "Nivel intermedio"]
+    assert sorted(niveles, key=CI.orden_nivel) == ["Nivel básico", "Nivel intermedio", "Nivel avanzado", "Sin nivel"]
+    assert "certificacion(?:es)?\\b.*\\bindustria" in CI.sql_reporte("p.V", None, {}, "1")
 
 
 def test_grupos_eliminados_y_ci():
