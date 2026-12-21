@@ -774,10 +774,19 @@ def sql_vista(clave: str, vista: str, cols: list[str], disponibles: set, ds: str
     for c in dict.fromkeys(cols):
         if usa_eliminados and clave == "prog_cur" and c in GRUPO_ASIGNACION:
             sel.append(f"IF(e.id IS NULL, v.`{c}`, NULL) AS `{c}`")
+            if c != "group_name":
+                sel.append(f"IF(e.id IS NOT NULL, v.`{c}`, NULL) AS `{c}_eliminado`")
         else:
             sel.append(f"v.`{c}`")
     union = (f" LEFT JOIN {eliminados} AS e ON CAST(v.group_id AS STRING) = e.id" if usa_eliminados else "")
     return f"SELECT {', '.join(sel)} FROM `{ds}.{vista}` AS v{union} WHERE {' AND '.join(filtro)}"
+
+
+def fechas_grupo_eliminado() -> pd.DataFrame:
+    from tcf10 import sis_sheet
+    if modo_demo():
+        return pd.DataFrame(columns=["id_sis", "inicio", "fin"])
+    return sis_sheet.fechas_grupo_eliminado(_sis_sheet(_esquema_sis()))
 
 
 def _grupos_eliminados(cliente) -> str | None:

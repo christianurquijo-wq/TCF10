@@ -16,7 +16,7 @@ COL_PEDAGOGICO = "pedagogical_time"
 PESTANA_EST = ("Consulta por estudiante", "VTD10_student_progress_by_student")
 COLUMNAS_EST = ["incremental", "horas_plataforma_acreditadas", "ultima_fecha_completada", "ultima_leccion",
                 "ultimo_curso", "last_updated_statistics"]
-VERSION = "2026-12-21c sin grupos eliminados ni grupos -CI"
+VERSION = "2026-12-21d fechas del grupo eliminado"
 COLUMNAS = {
     "asis_det": ["incremental", "group_name", "session_id", "session_number", "session_date", "attended",
                  "not_attended", "not_registered", "is_past_session", "last_updated_class_session"],
@@ -31,7 +31,8 @@ COLUMNAS = {
                  "progress_status"],
 }
 OPCIONALES = {"login", "prog_det"}
-COLUMNAS_OPCIONALES = {"prog_det": ["component_name", "component_category", "is_completed", COL_PEDAGOGICO]}
+COLUMNAS_OPCIONALES = {"prog_det": ["component_name", "component_category", "is_completed", COL_PEDAGOGICO],
+                       "prog_cur": ["group_start_date_eliminado", "group_end_date_eliminado"]}
 SEGUNDOS_POR_HORA = 3600
 
 
@@ -159,8 +160,9 @@ def preparar(crudas: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
         t["prog_det"][COL_PEDAGOGICO] = _num(t["prog_det"][COL_PEDAGOGICO]).fillna(0)
     if "is_completed" in t["prog_det"]:
         t["prog_det"]["is_completed"] = _bool(t["prog_det"]["is_completed"])
-    for c in ("group_start_date", "group_end_date"):
-        t["prog_cur"][c] = _fecha(t["prog_cur"][c])
+    for c in ("group_start_date", "group_end_date", "group_start_date_eliminado", "group_end_date_eliminado"):
+        if c in t["prog_cur"]:
+            t["prog_cur"][c] = _fecha(t["prog_cur"][c])
     for c in ("course_completed_status", "lessons_active", "lessons_completed", "course_time_view"):
         t["prog_cur"][c] = _num(t["prog_cur"][c])
     t["prog_cur"] = avance_por_lecciones(t["prog_cur"])
@@ -391,6 +393,16 @@ def avance(t: dict[str, pd.DataFrame], ids, horas_sesion: float, divisor_tiempo:
     return df[["id_sis", "horas_sinc", "horas_asinc", "ultima_actividad", "grupo_sis", "actualizado_sis",
                "sesiones_asistidas", "sesiones_registradas", "sesiones_a_la_fecha", "sesiones_totales",
                "ultima_plataforma", "ultimo_ingreso", "ultimo_completado"]]
+
+
+def fechas_grupo_eliminado(t: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    pc = t.get("prog_cur")
+    if pc is None or "group_start_date_eliminado" not in pc:
+        return pd.DataFrame(columns=["id_sis", "inicio", "fin"])
+    d = pc[["id_sis", "group_start_date_eliminado", "group_end_date_eliminado"]].dropna(
+        subset=["id_sis", "group_start_date_eliminado"])
+    return d.rename(columns={"group_start_date_eliminado": "inicio", "group_end_date_eliminado": "fin"}) \
+            .drop_duplicates().reset_index(drop=True)
 
 
 def calendario_grupos(t: dict[str, pd.DataFrame]) -> pd.DataFrame:

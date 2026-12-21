@@ -84,6 +84,42 @@ def ids_archivos() -> list[str]:
     return ajustes.lista("DB_FORMACION_IDS", obligatorio=True)
 
 
+TOLERANCIA_COHORTE_DIAS = 6
+
+
+def completar_fechas(inicio: pd.Series, fin: pd.Series, id_sis: pd.Series, coh_ini: pd.Series, coh_fin: pd.Series,
+                     candidatos: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+    ini, fi = pd.to_datetime(inicio, errors="coerce").copy(), pd.to_datetime(fin, errors="coerce").copy()
+    origen = pd.Series("", index=ini.index, dtype=object)
+    vacia = ini.isna() | fi.isna()
+    if not vacia.any():
+        return ini, fi, origen
+    cand = {}
+    if candidatos is not None and len(candidatos):
+        c = candidatos.copy()
+        c["id_sis"] = pd.to_numeric(c["id_sis"], errors="coerce")
+        for k, g in c.dropna(subset=["id_sis"]).groupby("id_sis"):
+            cand[int(k)] = g
+    tol = pd.Timedelta(days=TOLERANCIA_COHORTE_DIAS)
+    ci, cf = pd.to_datetime(coh_ini, errors="coerce"), pd.to_datetime(coh_fin, errors="coerce")
+    for i in ini.index[vacia]:
+        nuevo = None
+        k = id_sis.get(i)
+        g = cand.get(int(k)) if pd.notna(k) else None
+        if g is not None and pd.notna(ci.get(i)):
+            g = g.assign(d_ini=(pd.to_datetime(g["inicio"]) - ci[i]).abs(),
+                         d_fin=(pd.to_datetime(g["fin"]) - cf[i]).abs() if pd.notna(cf.get(i)) else pd.Timedelta(0))
+            g = g[g["d_ini"] <= tol].sort_values(["d_ini", "d_fin"], na_position="last")
+            if len(g):
+                nuevo = (g["inicio"].iloc[0], g["fin"].iloc[0], "Grupo eliminado")
+        if nuevo is None and (pd.notna(ci.get(i)) or pd.notna(cf.get(i))):
+            nuevo = (ci.get(i), cf.get(i), "Cohorte")
+        if nuevo is not None:
+            ini[i], fi[i], origen[i] = pd.Timestamp(nuevo[0]) if pd.notna(nuevo[0]) else pd.NaT, \
+                pd.Timestamp(nuevo[1]) if pd.notna(nuevo[1]) else pd.NaT, nuevo[2]
+    return ini, fi, origen
+
+
 def datos_app(hoy: pd.Timestamp | None = None, al_corte: bool = False) -> pd.DataFrame:
     from tcf10 import data, metrics
     from tcf10.ui import hoy_real
@@ -103,6 +139,12 @@ def datos_app(hoy: pd.Timestamp | None = None, al_corte: bool = False) -> pd.Dat
         "en_sis": df.get("en_sis", pd.Series(True, index=df.index)).astype(bool),
         "id_sis": pd.to_numeric(df.get("id_sis"), errors="coerce"),
     })
+    try:
+        candidatos = data.fechas_grupo_eliminado()
+    except Exception:
+        candidatos = None
+    out["inicio"], out["fin"], out["origen_fechas"] = completar_fechas(
+        out["inicio"], out["fin"], out["id_sis"], df.get("fecha_inicio"), df.get("fecha_fin"), candidatos)
     out["pct"] = ((out["sinc"] + out["asinc"]) / C.HORAS_TOTALES).clip(0, 1)
     out["icp"] = pd.to_numeric(df["icp"], errors="coerce") if "icp" in df else float("nan")
     for c in ("cohorte_n", "semana_plan", "semana_exigida", "horas_base_acum", "linea_base", "pct_real"):
@@ -298,7 +340,9 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
                     "icp": "" if "icp" not in r or _vacio(r["icp"]) else round(float(r["icp"]), 4),
                     "estado": ESTADO_DB.get(_texto(r.get("estado_db")), _texto(r.get("estado_db"))) or NO_APLICA}
             if not vals["grupo"]:
-                sin_cruce.append([str(doc).strip(), "Sin grupo asignado"])
+                origen = _texto(r.get("origen_fechas")) if "origen_fechas" in r else ""
+                sin_cruce.append([str(doc).strip(), "Sin grupo asignado" +
+                                  (f" · fechas tomadas de: {origen}" if origen else "")])
         if escribe_ab and abandono and vals.get("estado") != C.APROBADO and "estado" in esc:
             vals["estado"] = C.ABANDONO
         if operador:

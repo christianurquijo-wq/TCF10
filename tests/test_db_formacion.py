@@ -260,3 +260,21 @@ def test_icp_de_la_hoja_con_formato():
     assert D._icp_hoja("104,02%") == 1.0402 and D._icp_hoja("1,0402") == 1.0402 and D._icp_hoja("1.5") == 1.5
     assert D._icp_hoja("1.234,5%") == 12.345 and D._icp_hoja("#N/A") is None and D._icp_hoja("") is None
     assert D._icp_hoja("=S8/2") is None and D._icp_hoja("N.A.") is None
+
+
+def test_fechas_vacias_toman_grupo_eliminado_o_cohorte():
+    T = pd.Timestamp
+    idx = pd.Index(["a", "b", "c", "d"])
+    inicio = pd.Series([T("2026-11-10"), pd.NaT, pd.NaT, pd.NaT], index=idx)
+    fin = pd.Series([T("2026-12-29"), pd.NaT, pd.NaT, pd.NaT], index=idx)
+    ids = pd.Series([1, 2, 3, 4], index=idx)
+    ci = pd.Series([T("2026-11-10")] * 4, index=idx)
+    cf = pd.Series([T("2026-12-30")] * 4, index=idx)
+    cand = pd.DataFrame({"id_sis": [2, 2, 3, 1], "inicio": [T("2026-11-11"), T("2026-11-24"), T("2026-12-01"),
+                                                             T("2026-01-01")],
+                         "fin": [T("2026-12-29"), T("2027-01-10"), T("2027-01-20"), T("2026-02-01")]})
+    i, f, o = D.completar_fechas(inicio, fin, ids, ci, cf, cand)
+    assert (i["a"], f["a"], o["a"]) == (T("2026-11-10"), T("2026-12-29"), "")
+    assert (i["b"], f["b"], o["b"]) == (T("2026-11-11"), T("2026-12-29"), "Grupo eliminado")
+    assert (i["c"], f["c"], o["c"]) == (T("2026-11-10"), T("2026-12-30"), "Cohorte")
+    assert (i["d"], f["d"], o["d"]) == (T("2026-11-10"), T("2026-12-30"), "Cohorte")
