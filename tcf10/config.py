@@ -205,6 +205,21 @@ LECCION_CERTIFICADO = r"certificaci[oó]n\s+oficial"
 LECCION_ENTREGABLE = r"^\s*entregable"
 
 
+PATRON_GRUPOS_EXCLUIDOS = r"-\s*ci\s*$"
+
+
+def patron_grupos_excluidos() -> str:
+    try:
+        from tcf10 import ajustes
+        return ajustes.valor("TCF10_GRUPOS_EXCLUIDOS") or PATRON_GRUPOS_EXCLUIDOS
+    except Exception:
+        return PATRON_GRUPOS_EXCLUIDOS
+
+
+def grupo_medible(serie):
+    return ~serie.fillna("").astype(str).str.contains(patron_grupos_excluidos(), case=False, regex=True)
+
+
 def patron_cursos_excluidos() -> str:
     try:
         from tcf10 import ajustes

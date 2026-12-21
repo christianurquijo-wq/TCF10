@@ -36,7 +36,7 @@ if not completa:
     st.warning("Faltan los IDs `TCF10_CI_*` en los Secrets: el entregable se toma de la plataforma (no del intento de "
                "carga), no hay notas de simulación y el Pago 3 no se alimenta desde aquí.", icon=":material/key:")
 
-base = df[["id_sis"] + [c for c in ("cohorte", "grupo", "culmino") if c in df]].copy()
+base = df[["id_sis"] + [c for c in ("huella", "cohorte", "grupo", "culmino") if c in df]].copy()
 base["id_sis"] = pd.to_numeric(base["id_sis"], errors="coerce")
 t["id_sis"] = pd.to_numeric(t["id_sis"], errors="coerce")
 t = t.merge(base.drop_duplicates("id_sis"), on="id_sis", how="left")
@@ -265,6 +265,8 @@ with tab_det:
             r = CI.preparar(rep, corte)
             r = r[r["id_sis"].isin(set(f["id_sis"].dropna().astype(int)))].copy()
             r["id_sis"] = r["id_sis"].astype(float)
+            if "huella" in t:
+                r["huella"] = r["id_sis"].map(t.drop_duplicates("id_sis").set_index("id_sis")["huella"])
             r = comun.con_identidad(r.reset_index(drop=True))
             r = r[[c for c in COLS_REPORTE if c in r]].rename(columns=COLS_REPORTE)
             st.session_state["ci_rep_xlsx"] = _excel(r, "Reporte_TCF10")

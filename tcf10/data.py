@@ -750,6 +750,47 @@ GROUP BY incremental, feedback
 """
 
 
+GRUPO_ASIGNACION = ("group_name", "group_start_date", "group_end_date")
+
+
+def sql_vista(clave: str, vista: str, cols: list[str], disponibles: set, ds: str, excl: str,
+              eliminados: str | None) -> str:
+    from tcf10 import config as C
+    idc = "user_incremental" if clave == "basica" else "incremental"
+    filtro = [f"SAFE_CAST(v.{idc} AS INT64) NOT IN ({excl})"]
+    if clave in ("prog_det", "prog_cur") and "course_name" in disponibles:
+        filtro.append(C.sql_curso_medible("v.course_name"))
+    if clave == "prog_det":
+        filtro.append("(v.completed_date IS NOT NULL OR LOWER(CAST(v.is_completed AS STRING)) IN ('true', '1'))"
+                      if "is_completed" in disponibles else "v.completed_date IS NOT NULL")
+    usa_eliminados = bool(eliminados) and "group_id" in disponibles and clave in ("asis_det", "asis_res", "prog_cur")
+    if clave in ("asis_det", "asis_res"):
+        if "group_name" in disponibles:
+            filtro.append(f"NOT REGEXP_CONTAINS(COALESCE(CAST(v.group_name AS STRING), ''), "
+                          f"r'(?i){C.patron_grupos_excluidos().replace(chr(39), '')}')")
+        if usa_eliminados:
+            filtro.append("e.id IS NULL")
+    sel = []
+    for c in dict.fromkeys(cols):
+        if usa_eliminados and clave == "prog_cur" and c in GRUPO_ASIGNACION:
+            sel.append(f"IF(e.id IS NULL, v.`{c}`, NULL) AS `{c}`")
+        else:
+            sel.append(f"v.`{c}`")
+    union = (f" LEFT JOIN {eliminados} AS e ON CAST(v.group_id AS STRING) = e.id" if usa_eliminados else "")
+    return f"SELECT {', '.join(sel)} FROM `{ds}.{vista}` AS v{union} WHERE {' AND '.join(filtro)}"
+
+
+def _grupos_eliminados(cliente) -> str | None:
+    try:
+        from tcf10 import contacto
+        crudo = contacto.datasets()["ds_sis"]
+        cliente.query(f"SELECT 1 FROM `{crudo}.ETD100100_structure` LIMIT 1").result()
+    except Exception:
+        return None
+    return (f"(SELECT DISTINCT CAST(_ID AS STRING) AS id FROM `{crudo}.ETD100100_structure` "
+            "WHERE DELETED IS NOT FALSE AND _ID IS NOT NULL)")
+
+
 def _sis_bigquery() -> dict[str, pd.DataFrame]:
     from tcf10 import config as C
     from tcf10 import sis_sheet
@@ -762,19 +803,12 @@ def _sis_bigquery() -> dict[str, pd.DataFrame]:
                               f"WHERE table_name IN ({', '.join(repr(v) for v in vistas)})", "columnas de las vistas")
     disponibles = info.groupby("table_name")["column_name"].apply(set).to_dict()
     consultas = {}
+    eliminados = _grupos_eliminados(cliente)
     for clave, vista in sis_sheet.PESTANAS.items():
         if vista not in disponibles:
             continue
         cols = [c for c in sis_sheet.COLUMNAS[clave] + EXTRAS_BQ.get(clave, []) if c in disponibles[vista]]
-        idc = "user_incremental" if clave == "basica" else "incremental"
-        filtro = f"SAFE_CAST({idc} AS INT64) NOT IN ({excl})"
-        if clave in ("prog_det", "prog_cur") and "course_name" in disponibles[vista]:
-            filtro += " AND " + C.sql_curso_medible()
-        if clave == "prog_det":
-            filtro += (" AND (completed_date IS NOT NULL OR LOWER(CAST(is_completed AS STRING)) IN ('true', '1'))"
-                       if "is_completed" in disponibles[vista] else " AND completed_date IS NOT NULL")
-        consultas[clave] = (f"SELECT {', '.join(f'`{c}`' for c in dict.fromkeys(cols))} FROM `{ds}.{vista}` "
-                            f"WHERE {filtro}", vista)
+        consultas[clave] = (sql_vista(clave, vista, cols, disponibles[vista], ds, excl, eliminados), vista)
     if "VTD10_student_progress_detail" in disponibles:
         consultas["prog_est"] = (SQL_POR_ESTUDIANTE.format(ds=ds, excl=excl, medible=C.sql_curso_medible()),
                                  "horas de plataforma por estudiante")
@@ -793,6 +827,7 @@ def _sis_bigquery() -> dict[str, pd.DataFrame]:
     t["feedback"] = sis_sheet.feedbacks(crudas.get("feedback"))
     t["meta"]["est_pestana"] = "BigQuery"
     t["meta"]["est_ids"] = int(t["prog_est"]["id_sis"].nunique()) if len(t["prog_est"]) else 0
+    t["meta"]["grupos_eliminados"] = "filtrados" if eliminados else "sin acceso a DSTD_SIS (no se filtran)"
     return t
 
 
@@ -1067,7 +1102,7 @@ SQL_APROBADOS_SIS = """
 WITH sincronico AS (
   SELECT SAFE_CAST(incremental AS INT64) AS id_sis, ANY_VALUE(CAST(student_doc AS STRING)) AS documento,
          SUM(attended_sessions) AS sesiones_asistidas
-  FROM `{ds}.VTD10_student_attendance_per_group_summary` GROUP BY id_sis
+  FROM `{ds}.VTD10_student_attendance_per_group_summary` AS v{union} WHERE {grupos_ok} GROUP BY id_sis
 ),
 asincronico AS (
   SELECT SAFE_CAST(incremental AS INT64) AS id_sis,
@@ -1092,10 +1127,16 @@ def aprobados_sis() -> pd.DataFrame:
     if modo_demo():
         return pd.DataFrame(columns=["id_sis", "documento", "horas_sinc", "horas_asinc"])
     ds = _cfg().get("sis_dataset") or dataset_crudo()
-    sql = SQL_APROBADOS_SIS.format(ds=ds, medible=C.sql_curso_medible(), horas_sesion=float(C.HORAS_POR_SESION),
+    cliente = _cliente_bq()
+    eliminados = _grupos_eliminados(cliente)
+    grupos_ok = (f"NOT REGEXP_CONTAINS(COALESCE(CAST(v.group_name AS STRING), ''), "
+                 f"r'(?i){C.patron_grupos_excluidos().replace(chr(39), '')}')" + (" AND e.id IS NULL" if eliminados else ""))
+    union = f" LEFT JOIN {eliminados} AS e ON CAST(v.group_id AS STRING) = e.id" if eliminados else ""
+    sql = SQL_APROBADOS_SIS.format(ds=ds, union=union, grupos_ok=grupos_ok,
+                                   medible=C.sql_curso_medible(), horas_sesion=float(C.HORAS_POR_SESION),
                                    tope_sinc=C.HORAS_SINCRONICAS,
                                    tope_asinc=C.HORAS_ASINCRONICAS, meta=C.HORAS_CULMINACION)
-    return _cliente_bq().query(sql).to_dataframe(create_bqstorage_client=False)
+    return cliente.query(sql).to_dataframe(create_bqstorage_client=False)
 
 
 @st.cache_data(ttl=TTL, show_spinner="Cargando datos…")

@@ -96,6 +96,9 @@ REGISTRO: tuple[Var, ...] = (
         "sobre el nombre del curso, sin distinguir mayúsculas). Dic-2026: los de Certificación Industria (se "
         "miden aparte en su propia página) y los de Prueba Técnica", "tcf10", "cursos_excluidos",
         defecto=r"certificaci[oó]n\s*(de\s*)?industria|prueba\s+t[eé]cnica"),
+    Var("TCF10_GRUPOS_EXCLUIDOS", G5, "Grupos del SIS que no son de formación TCF10 (expresión regular sobre el nombre "
+        "del grupo): no se usan como grupo de la persona ni suman asistencias. Dic-2026: los de Certificación "
+        "Industria («-CI»)", "tcf10", "grupos_excluidos", defecto=r"-\s*ci\s*$"),
     Var("TCF10_CI_CURSO_MARKETING", G5, "ID (course_id) del curso Certificación Industria nivel básico - Marketing",
         vista="interna"),
     Var("TCF10_CI_RECURSO_ENTREGABLE_MARKETING", G5, "ID (resource_id) del recurso «Entregable: nivel básico - "

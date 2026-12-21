@@ -46,7 +46,7 @@ SELECT course_id, course_name, user_id, SAFE_CAST(incremental AS INT64) AS incre
        SAFE_CAST(pedagogical_time AS FLOAT64) AS segundos
 FROM `{vistas}.VTD10_student_progress_detail`
 WHERE course_id IS NOT NULL AND es_certificacion(course_id, program_name, course_name, v_curso_marketing)
-  AND SAFE_CAST(incremental AS INT64) NOT IN ({excl});
+  AND SAFE_CAST(incremental AS INT64) NOT IN ({excl}){sin_eliminados};
 
 CREATE OR REPLACE TEMP TABLE _SESSION.ci_padron AS
 SELECT DISTINCT course_id, course_name, user_id, incremental, program_id, program_name, section_name, group_id,
@@ -60,7 +60,7 @@ BEGIN
   FROM `{vistas}.VTD10_student_progress_per_course_summary`
   WHERE user_id IS NOT NULL AND course_id IS NOT NULL
     AND es_certificacion(course_id, program_name, course_name, v_curso_marketing)
-    AND SAFE_CAST(incremental AS INT64) NOT IN ({excl});
+    AND SAFE_CAST(incremental AS INT64) NOT IN ({excl}){sin_eliminados};
 EXCEPTION WHEN ERROR THEN
   SET v_fuente_padron = 'Detalle del curso';
 END;
@@ -225,7 +225,9 @@ def sql_reporte(vistas: str, crudo: str | None, ids: dict, excl: str) -> str:
         f"DECLARE v_entregables_desde DATE DEFAULT DATE {_texto(desde['entregables_desde'])};",
         f"DECLARE v_configs_desde DATE DEFAULT DATE {_texto(desde['configs_desde'])};",
         "DECLARE v_fuente_padron STRING DEFAULT 'Resumen y detalle del curso';"])
-    cuerpo = _PADRON.format(vistas=vistas, excl=excl)
+    sin_eliminados = (f"\n  AND COALESCE(CAST(group_id AS STRING), '') NOT IN (SELECT CAST(_ID AS STRING) FROM "
+                      f"`{crudo}.ETD100100_structure` WHERE DELETED IS NOT FALSE AND _ID IS NOT NULL)" if crudo else "")
+    cuerpo = _PADRON.format(vistas=vistas, excl=excl, sin_eliminados=sin_eliminados)
     if completo:
         with_ = "WITH" + _COMUN + _INTENTOS.format(crudo=crudo)
         sel = _SELECT.format(entregado="i.id_intento IS NOT NULL", nota="COALESCE(n.nota_simulacion, nis.nota_intento)",

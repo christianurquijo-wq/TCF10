@@ -97,7 +97,7 @@ def con_identidad(df: pd.DataFrame) -> pd.DataFrame:
     df = df.drop(columns=[c for c in ("nombre_completo", "tipo_documento", "documento") if c in df])
     if "huella" in df and "huella" in ident:
         df = df.merge(ident.drop(columns=[c for c in ("id_sis",) if c in ident]), on="huella", how="left")
-    else:
+    elif "id_sis" in ident:
         df = df.merge(ident, on="id_sis", how="left")
     for c in ("nombre_completo", "documento", "tipo_documento"):
         if c not in df:

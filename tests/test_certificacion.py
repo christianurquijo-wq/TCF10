@@ -83,3 +83,32 @@ def test_notas_y_demo():
     assert CI._nota("100 | 87.5") == 100 and pd.isna(CI._nota("2026-05-12")) and pd.isna(CI._nota(None))
     p = CI.por_persona(CI.demo(list(range(1, 400))), C.LECCION_CERTIFICADO)
     assert len(p) == 165 and p["certificado"].any() and CI.curso_corto(MKT) == "Marketing"
+
+
+def test_grupos_eliminados_y_ci():
+    from tcf10 import data
+    el = "(SELECT 'x' AS id)"
+    asis = data.sql_vista("asis_res", "VTD10_student_attendance_per_group_summary",
+                          ["incremental", "group_name", "attended_sessions"],
+                          {"incremental", "group_name", "group_id", "attended_sessions"}, "p.V", "1", el)
+    assert "e.id IS NULL" in asis and "LEFT JOIN (SELECT 'x' AS id) AS e" in asis and "ci" in asis
+    cur = data.sql_vista("prog_cur", "VTD10_student_progress_per_course_summary",
+                         ["incremental", "group_name", "group_start_date", "course_name"],
+                         {"incremental", "group_name", "group_start_date", "course_name", "group_id"}, "p.V", "1", el)
+    assert "IF(e.id IS NULL, v.`group_name`, NULL)" in cur and "e.id IS NULL AND" not in cur
+    sin = data.sql_vista("asis_res", "V", ["incremental"], {"incremental", "group_id"}, "p.V", "1", None)
+    assert "JOIN" not in sin
+    assert C.grupo_medible(pd.Series(["M0129-CI", "M0103- CI", "G101", None])).tolist() == [False, False, True, True]
+    assert "ETD100100_structure" in CI.sql_reporte("p.V", "p.D", {"curso_marketing": "a" * 24,
+        "recurso_entregable_marketing": "b" * 24, "config_entregable_marketing": "c" * 24,
+        "categoria_config_entregable": "d" * 24}, "1")
+
+
+def test_identidad_sin_llave_no_falla(monkeypatch):
+    from tcf10 import data
+    from vista_atenea import comun
+    monkeypatch.setattr(data, "identidades", lambda: pd.DataFrame({"huella": ["h1"], "nombre_completo": ["A"]}))
+    d = comun.con_identidad(pd.DataFrame({"id_sis": [1]}))
+    assert d["nombre_completo"].isna().all()
+    d = comun.con_identidad(pd.DataFrame({"id_sis": [1], "huella": ["h1"]}))
+    assert d["nombre_completo"].tolist() == ["A"]
