@@ -96,6 +96,11 @@ REGISTRO: tuple[Var, ...] = (
         "sobre el nombre del curso, sin distinguir mayúsculas). Dic-2026: los de Certificación Industria (se "
         "miden aparte en su propia página) y los de Prueba Técnica", "tcf10", "cursos_excluidos",
         defecto=r"certificaci[oó]n\s*(de\s*)?industria|prueba\s+t[eé]cnica"),
+    Var("TCF10_ESTADOS_ATENEA", G5, "Estados de formación autorizados por ATENEA (ESTADO_ESTUDIANTE), separados por "
+        "coma. Todo reporte con otro estado o con campos clave vacíos se marca en el banner de «Bases de formación»",
+        "db_formacion", "estados_atenea", vista="interna",
+        defecto="En Formación,En Seguimiento,En Riesgo Deserción Bajo,En Riesgo Deserción Alto,Matriculado Inactivo,"
+                "Aprobado Operador,No Aprobado,Abandono de Formación"),
     Var("TCF10_GRUPOS_EXCLUIDOS", G5, "Grupos del SIS que no son de formación TCF10 (expresión regular sobre el nombre "
         "del grupo): no se usan como grupo de la persona ni suman asistencias. Dic-2026: los de Certificación "
         "Industria («-CI»)", "tcf10", "grupos_excluidos", defecto=r"-\s*ci\s*$"),

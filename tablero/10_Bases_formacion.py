@@ -2,9 +2,55 @@ import streamlit as st
 
 import pandas as pd
 
-from tcf10 import ajustes, cortes, db_formacion, ui
+from tcf10 import ajustes, cortes, db_formacion, ui, validacion
 
 ui.inicio("Bases de formación", "Grupo, fechas, horas por modalidad y % de avance en la DB Formación de cada cohorte")
+
+banner = st.container()
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _registro() -> dict:
+    return validacion.leer()
+
+
+def _pintar_banner() -> None:
+    with banner:
+        try:
+            reg = _registro()
+        except Exception as e:
+            st.warning(f"No pude leer la validación de los reportes: {type(e).__name__}: {str(e)[:200]}",
+                       icon=":material/warning:")
+            return
+        malos = sorted((e for e in reg.values() if e.get("total")),
+                       key=lambda e: (e.get("corte") or "9999", e.get("generado", "")), reverse=True)
+        if not malos:
+            if reg:
+                ultima = max(e.get("generado", "") for e in reg.values())
+                st.success(f"Validación ATENEA al día: los {len(reg)} reportes revisados tienen estados autorizados y "
+                           f"campos completos (última revisión {ultima}).", icon=":material/verified:")
+            return
+        personas = {p.get("documento") for e in malos for p in e.get("problemas", [])}
+        st.error(f"**{len(malos)} reporte(s) con datos que ATENEA no acepta · {len(personas)} persona(s) a revisar.** "
+                 "Ya se generaron: corrige la causa y vuelve a generarlos (*Actualizar bases de formación* o "
+                 "*Rehacer este corte*). Al regenerarlos bien, salen de esta alerta.", icon=":material/report:")
+        lineas = []
+        for e in malos[:20]:
+            fecha = f" {pd.Timestamp(e['corte']):%d/%m/%Y}" if e.get("corte") else ""
+            extra = f" · {' '.join(e['generales'])}" if e.get("generales") else ""
+            lineas.append(f"- **{e['tipo']}{fecha}** · [{e['archivo']}]({e['url']}) — {e['resumen']}{extra}")
+        if len(malos) > 20:
+            lineas.append(f"- … y {len(malos) - 20} reporte(s) más (ver el detalle).")
+        st.markdown("\n".join(lineas))
+        filas = [{"Reporte": e["tipo"], "Corte": e.get("corte") or "Base viva", "Archivo": e["archivo"],
+                  "Documento": p.get("documento"), "ID SIS": p.get("id_sis"), "Fila": p.get("fila"),
+                  "Estado escrito": p.get("estado"), "Qué revisar": p.get("problemas"), "Abrir": e["url"]}
+                 for e in malos for p in e.get("problemas", [])]
+        if filas:
+            with st.expander(f"Detalle por persona ({len(filas)} filas)", icon=":material/person_search:"):
+                st.dataframe(pd.DataFrame(filas), hide_index=True, width="stretch",
+                             column_config={"ID SIS": st.column_config.NumberColumn(format="%d"),
+                                            "Abrir": st.column_config.LinkColumn(display_text="Abrir archivo")})
 
 st.markdown(f"""
 Escribe en la pestaña **Seg.Formación** de cada archivo, por documento:
@@ -26,6 +72,7 @@ except ajustes.FaltaAjuste:
     st.error("Falta **DB_FORMACION_IDS** (IDs de la DB Formación Cohorte 1 y 2, separados por coma). En Streamlit Cloud "
              "agrégala en *Settings › Secrets* como clave raíz, **arriba de cualquier `[sección]`**: "
              "`DB_FORMACION_IDS = \"<id C1>,<id C2>\"`. En local, en el archivo `.env`.", icon=":material/key_off:")
+    _pintar_banner()
     st.stop()
 st.caption("Archivos: " + " · ".join(f"[{i[:8]}…](https://docs.google.com/spreadsheets/d/{i}/edit)" for i in ids))
 
@@ -39,6 +86,7 @@ if st.button("Actualizar bases de formación ahora", type="primary", icon=":mate
         errores = [r for r in resultados if "error" in r]
         estado.update(label="Listo" if not errores else f"Terminó con {len(errores)} error(es)",
                       state="complete" if not errores else "error")
+    _registro.clear()
     for r in resultados:
         if "error" in r:
             st.error(f"{r['archivo']}: {r['error']}", icon=":material/error:")
@@ -47,6 +95,9 @@ if st.button("Actualizar bases de formación ahora", type="primary", icon=":mate
                        f"{r.get('abandonos', 0)} abandonos · semana {r['semana']}", icon=":material/check_circle:")
             for a in r.get("avisos", []):
                 st.warning(a, icon=":material/warning:")
+            if r.get("revisar"):
+                st.error(f"{r['archivo']}: {r['revisar']} registro(s) que ATENEA no acepta — "
+                         f"{r.get('resumen_validacion', '')}. Mira la alerta de arriba.", icon=":material/report:")
 
 
 with st.expander("Abandonos del seguimiento interno que van a las bases (V, W, X)", icon=":material/person_remove:"):
@@ -90,6 +141,7 @@ if not carpeta:
     st.warning("Falta la carpeta de cortes: agrega `DB_FORMACION_CARPETA_CORTES` en el .env o los Secrets. Debe estar "
                "en una unidad compartida, con la cuenta de servicio como «Administrador de contenido».",
                icon=":material/folder_off:")
+    _pintar_banner()
     st.stop()
 
 
@@ -102,6 +154,7 @@ try:
     lista, hechos, subs = _estado()
 except Exception as e:
     st.error(f"No pude leer las cohortes o la carpeta de cortes: {type(e).__name__}: {e}", icon=":material/error:")
+    _pintar_banner()
     st.stop()
 
 enlaces = [f"[Carpeta de cortes](https://drive.google.com/drive/folders/{carpeta})"] + [
@@ -141,6 +194,7 @@ faltan = int(tabla["Estado"].ne("✔ Generado").sum()) if not tabla.empty else 0
 
 def _mostrar(resultados):
     _estado.clear()
+    _registro.clear()
     for r in resultados:
         etiqueta = f"{r['archivo']} · {r.get('periodicidad', '')} · {r['corte']}"
         if "error" in r:
@@ -151,6 +205,9 @@ def _mostrar(resultados):
                        icon=":material/check_circle:")
             for a in r.get("avisos", []):
                 st.warning(a, icon=":material/warning:")
+            if r.get("revisar"):
+                st.error(f"{etiqueta}: {r['revisar']} registro(s) que ATENEA no acepta — "
+                         f"{r.get('resumen_validacion', '')}. Mira la alerta de arriba.", icon=":material/report:")
     pend = sum(1 for r in resultados if r.get("estado") == "pendiente")
     if pend:
         st.info(f"Quedan {pend} corte(s) para la siguiente corrida (tope por corrida).", icon=":material/schedule:")
@@ -189,3 +246,5 @@ with der:
                 except Exception as e:
                     res = [{"archivo": elegido, "corte": "", "error": f"{type(e).__name__}: {e}"}]
             _mostrar(res)
+
+_pintar_banner()

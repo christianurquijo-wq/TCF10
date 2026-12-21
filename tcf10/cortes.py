@@ -16,7 +16,7 @@ TZ = "America/Bogota"
 PERIODICIDADES = ("diario", "semanal", "mensual")
 SUBCARPETA = {"diario": "Diario", "semanal": "Semanal", "mensual": "Mensual"}
 DIA_MES = 25
-VERSION_CORTE = "2026-12-21c sin-grupos-eliminados"
+VERSION_CORTE = "2026-12-21d no-aprobado-tras-semana-8"
 HORA_CUMPLIDO = 23
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _HOY_RE = re.compile(r"\b(TODAY|HOY)\(\s*\)", re.I)
@@ -329,6 +329,7 @@ def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, 
         D.quitar_columnas_viejas(ws)
         res = D.escribir_seguimiento(ws, app, corte, fin_semana8=c.fin_semana8)
         D._control(libro, res.pop("_sin_cruce"), corte, titulo=f"{que} · generado {marca}")
+        problemas, generales = res.pop("_validacion", []), res.pop("_generales", [])
         res.pop("_icp", None)
         quitar_pestana(libro, D.PESTANA_ICP)
         avisos = res.pop("avisos", []) + fijar_hoy_y_congelar(libro, corte)
@@ -339,9 +340,16 @@ def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, 
     for a in avisos:
         log(f"  AVISO {a}")
     log(f"  ✔ {nombre}: {res['personas']} personas, {res['sin_cruce']} sin cruce · {copia.get('webViewLink', '')}")
+    from tcf10 import validacion as V
+    V.registrar([V.entrada(periodicidad.capitalize(), c.sheet_id, f"{c.titulo} · {nombre}", problemas,
+                           corte=f"{corte:%Y-%m-%d}", url=copia.get("webViewLink", ""), personas=res["personas"],
+                           generales=generales)], sesion=sesion, log=log)
+    if problemas or generales:
+        log(f"  REVISAR {nombre}: {V.resumen(problemas)}" + (f" · {' '.join(generales)}" if generales else ""))
     return {"archivo": c.titulo, "corte": f"{corte:%Y-%m-%d}", "periodicidad": periodicidad, "estado": "generado",
             "url": copia.get("webViewLink"), "semana": res["semana"], "sin_cruce": res["sin_cruce"],
-            "abandonos": res.get("abandonos", 0), "avisos": avisos}
+            "abandonos": res.get("abandonos", 0), "avisos": avisos, "revisar": len(problemas) + len(generales),
+            "resumen_validacion": V.resumen(problemas)}
 
 
 def _tipos(tipos) -> list[str]:

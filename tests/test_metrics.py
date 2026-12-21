@@ -275,3 +275,24 @@ def test_aprobado_aunque_la_formalizacion_diga_retirado_si_hay_seguimiento():
     df = _tipificados([(b, a), (b2, a2)])
     assert df.loc[1, "culmino"] and df.loc[1, "riesgo"] == C.APROBADO
     assert not df.loc[2, "culmino"] and df.loc[2, "riesgo"] == C.ABANDONO
+
+
+def test_no_aprobado_solo_despues_de_la_semana_8():
+    from tcf10 import icp
+    df = _base(n_activos=1, cerrada=True)
+    assert df["riesgo"].iloc[0] != C.NO_APROBADO and not df["cohorte_cerrada"].iloc[0]
+    assert df["fin_formacion"].iloc[0] == icp.fin_semana(pd.Timestamp("2026-09-21"), icp.SEMANAS)
+    despues = M.preparar(*_entradas_cerrada(), pd.Timestamp("2026-11-16"))
+    assert despues["riesgo"].iloc[0] == C.NO_APROBADO
+
+
+def _entradas_cerrada():
+    filas = [{"id_sis": 1, "documento": "1", "nombre": "Ana Pérez", "cohorte": "Cohorte 1", "poblacion": "Abierta",
+              "perfil": "Auxiliar", "nivel": "A1", "grupo": "G1", "docente": "D1", "gestor": "Ge1",
+              "franja": "Mañana", "enrolado": True, "estado": "Activo", "lab_inicio": "Desempleado",
+              "certificado": None, "formal_t3": None, "seg_disponible": True, "abandono_confirmado": False}]
+    avance = [{"id_sis": 1, "horas_sinc": 5, "horas_asinc": 5, "sesiones_asistidas": 2,
+               "ultima_actividad": pd.Timestamp("2026-11-12")}]
+    coh = pd.DataFrame([{"cohorte": "Cohorte 1", "fecha_inicio": pd.Timestamp("2026-09-21"),
+                         "fecha_fin": pd.Timestamp("2026-11-10"), "tipo": "Cerrada"}])
+    return pd.DataFrame(filas), pd.DataFrame(avance), coh

@@ -72,7 +72,11 @@ def preparar(benef: pd.DataFrame, avance: pd.DataFrame, cohortes: pd.DataFrame,
     df["dias_sin_actividad"] = (hoy - referencia).dt.days.clip(lower=0)
     df["dias_desde_inicio"] = (hoy - inicio).dt.days
     df["cohorte_iniciada"] = inicio <= hoy
-    df["cohorte_cerrada"] = fin < hoy
+    from tcf10 import icp
+    fin_plan = pd.to_datetime(df["inicio_plan"], errors="coerce").map(
+        lambda i: icp.fin_semana(i, icp.SEMANAS) if pd.notna(i) else pd.NaT)
+    df["fin_formacion"] = pd.concat([fin, pd.to_datetime(fin_plan)], axis=1).max(axis=1)
+    df["cohorte_cerrada"] = df["fin_formacion"] < hoy
 
     df["pct_esperado"] = pd.to_numeric(df.apply(avance_frente_esperado, axis=1), errors="coerce")
     df["icp"] = df["pct_esperado"]

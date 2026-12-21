@@ -101,6 +101,7 @@ def datos_app(hoy: pd.Timestamp | None = None, al_corte: bool = False) -> pd.Dat
         "sinc": df["horas_sinc_val"].astype(float),
         "asinc": df["horas_asinc_val"].astype(float),
         "en_sis": df.get("en_sis", pd.Series(True, index=df.index)).astype(bool),
+        "id_sis": pd.to_numeric(df.get("id_sis"), errors="coerce"),
     })
     out["pct"] = ((out["sinc"] + out["asinc"]) / C.HORAS_TOTALES).clip(0, 1)
     out["icp"] = pd.to_numeric(df["icp"], errors="coerce") if "icp" in df else float("nan")
@@ -182,7 +183,14 @@ def actualizar_libro(gc, sheet_id: str, app: pd.DataFrame, hoy: pd.Timestamp, lo
     enlazar(ws, res.pop("_enlaces"))
     _control(libro, sin_cruce, hoy)
     control_icp(libro, res.pop("_icp"), hoy)
-    res = {"archivo": libro.title, **res}
+    from tcf10 import validacion as V
+    problemas, generales = res.pop("_validacion", []), res.pop("_generales", [])
+    V.registrar([V.entrada("Base", sheet_id, libro.title, problemas, personas=res["personas"],
+                           generales=generales)], log=log)
+    res = {"archivo": libro.title, **res, "revisar": len(problemas) + len(generales),
+           "resumen_validacion": V.resumen(problemas), "url": f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit"}
+    if res["revisar"]:
+        log(f"  REVISAR {libro.title}: {V.resumen(problemas)}" + (f" · {' '.join(generales)}" if generales else ""))
     log(f"{res['archivo']} · {res['pestana']}: {res['personas']} personas, {res['sin_cruce']} sin cruce, "
         f"{res['abandonos']} abandonos, semana {res['semana']}")
     for a in res["avisos"]:
@@ -219,6 +227,11 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
     icp_previo = [filas_k[col_est["icp"]] if col_est["icp"] is not None and col_est["icp"] < len(filas_k) else ""
                   for filas_k in valores[t + 1:]]
     hay_soporte = "semana_plan" in app
+    from tcf10 import validacion as V
+    autorizados = {_plano(e) for e in V.estados_autorizados()}
+    problemas, generales = [], []
+    if "icp" in app and any(j is None for j in col_est.values()):
+        generales.append("No se escribieron ICP / ESTADO_ESTUDIANTE: el archivo no tiene esas columnas.")
     operador = fin_semana8 is not None and "estado" in esc
     estados_op = []
     if operador:
@@ -293,6 +306,13 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
             if vals.get("estado") == C.APROBADO and pd.Timestamp(hoy).normalize() < fin_semana8:
                 vals["estado"] = C.EN_FORMACION
         bloque.append([_json(vals[c]) for c in esc])
+        id_fila = r.get("id_sis") if r is not None else None
+        p_fila = V.problemas_fila({c: vals.get(c) for c in esc if c in V.CAMPOS}, id_fila, r is not None,
+                                  autorizados, _plano)
+        if p_fila:
+            problemas.append({"documento": str(doc).strip(), "fila": fila_hoja,
+                              "id_sis": None if _vacio(id_fila) else int(float(id_fila)),
+                              "estado": _texto(vals.get("estado")), "problemas": "; ".join(p_fila)})
         if hay_soporte:
             soporte[-1]["icp_nuevo"] = vals.get("icp", "")
             soporte[-1]["estado"] = vals.get("estado", "")
@@ -330,7 +350,7 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
                       f"interno (se dejaron): {', '.join(manuales[:10])}{'…' if len(manuales) > 10 else ''}.")
     return {"pestana": ws.title, "personas": int(sum(1 for d in docs if str(d).strip())),
             "sin_cruce": len(sin_cruce), "semana": semana, "abandonos": int(n_ab), "avisos": avisos,
-            "_sin_cruce": sin_cruce, "_enlaces": enlaces,
+            "_sin_cruce": sin_cruce, "_enlaces": enlaces, "_validacion": problemas, "_generales": generales,
             "_icp": {"cohorte": int(pd.Series(cohortes_n).mode().iloc[0]) if cohortes_n else None,
                      "semana": semana, "cambios": cambios_icp, "personas": soporte}}
 

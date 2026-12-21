@@ -31,7 +31,7 @@ certificación y situación laboral sale del Google Sheet operativo.
   Es el mismo cálculo que se escribe en la hoja «Seg.Formación» de la DB Formación.
   El día de inicio del grupo queda en *{C.EN_FORMACION}*. Formalizado sin usuario en el SIS = *{C.INACTIVO}*.
 - **{C.APROBADO}:** apenas supera el 70 % ({ui.num(C.HORAS_CULMINACION)} h completadas).
-- **Al cerrar su grupo** sin llegar al 70 %: *{C.NO_APROBADO}*; si no registró ninguna hora, *{C.ABANDONO}*.
+- **Al terminar la formación** (cierre de la semana 8 del plan de su cohorte, o la FECHA_FIN del grupo si es posterior) sin llegar al 70 %: *{C.NO_APROBADO}*; si no registró ninguna hora, *{C.ABANDONO}*. Antes de eso nadie queda *{C.NO_APROBADO}*.
   Quien se retira: *{C.ABANDONO}* (voluntaria) en cualquier momento.
 - Además: *{C.POR_INICIAR}* (su grupo no ha empezado) y *{C.NO_FORMALIZADO}*.
 
