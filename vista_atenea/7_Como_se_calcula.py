@@ -40,7 +40,8 @@ st.markdown(f"""
   {ui.num(C.HORAS_SINCRONICAS, 1)} h.
 - **{C.ETQ_ASINC} (65 %):** tiempo pedagógico acreditado en los recursos completados de la plataforma, hasta
   {ui.num(C.HORAS_ASINCRONICAS, 1)} h. Las horas de más en un componente no compensan el otro. Los cursos de
-  *Certificación Industria* (Google Skills) no suman horas ni cuentan para el ICP ni para la aprobación.
+  *Certificación Industria* (Google Skills) y las *Pruebas Técnicas* no suman horas ni cuentan para el ICP ni para la
+  aprobación.
 - **Horas completadas** = sincrónico + asincrónico, cada uno hasta su tope. **Avance a {ui.num(C.HORAS_CULMINACION)} h** =
   horas completadas ÷ {ui.num(C.HORAS_CULMINACION)} (máximo 100 %).
 - **% asistencia** = sesiones asistidas ÷ sesiones con asistencia registrada.

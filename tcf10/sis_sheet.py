@@ -16,7 +16,7 @@ COL_PEDAGOGICO = "pedagogical_time"
 PESTANA_EST = ("Consulta por estudiante", "VTD10_student_progress_by_student")
 COLUMNAS_EST = ["incremental", "horas_plataforma_acreditadas", "ultima_fecha_completada", "ultima_leccion",
                 "ultimo_curso", "last_updated_statistics"]
-VERSION = "2026-12-21 sin Certificación Industria"
+VERSION = "2026-12-21b sin Certificación Industria ni Prueba Técnica"
 COLUMNAS = {
     "asis_det": ["incremental", "group_name", "session_id", "session_number", "session_date", "attended",
                  "not_attended", "not_registered", "is_past_session", "last_updated_class_session"],

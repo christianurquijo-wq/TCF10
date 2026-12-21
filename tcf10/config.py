@@ -198,7 +198,9 @@ def tipo_dia(fechas, festivos: dict | None = None) -> list[str]:
             for f in fechas]
 
 
-PATRON_CURSOS_EXCLUIDOS = r"certificaci[oó]n\s*(de\s*)?industria"
+PATRON_CERTIFICACION = r"certificaci[oó]n\s*(de\s*)?industria"
+PATRON_PRUEBA_TECNICA = r"prueba\s+t[eé]cnica"
+PATRON_CURSOS_EXCLUIDOS = f"{PATRON_CERTIFICACION}|{PATRON_PRUEBA_TECNICA}"
 LECCION_CERTIFICADO = r"certificaci[oó]n\s+oficial"
 LECCION_ENTREGABLE = r"^\s*entregable"
 
@@ -211,14 +213,16 @@ def patron_cursos_excluidos() -> str:
         return PATRON_CURSOS_EXCLUIDOS
 
 
+def _regex_sql(columna: str, patron: str) -> str:
+    return f"REGEXP_CONTAINS(COALESCE(CAST({columna} AS STRING), ''), r'(?i){patron.replace(chr(39), '')}')"
+
+
 def sql_curso_medible(columna: str = "course_name") -> str:
-    patron = patron_cursos_excluidos().replace("'", "")
-    return f"NOT REGEXP_CONTAINS(COALESCE(CAST({columna} AS STRING), ''), r'(?i){patron}')"
+    return "NOT " + _regex_sql(columna, patron_cursos_excluidos())
 
 
-def sql_curso_excluido(columna: str = "course_name") -> str:
-    patron = patron_cursos_excluidos().replace("'", "")
-    return f"REGEXP_CONTAINS(COALESCE(CAST({columna} AS STRING), ''), r'(?i){patron}')"
+def sql_curso_certificacion(columna: str = "course_name") -> str:
+    return _regex_sql(columna, PATRON_CERTIFICACION)
 
 
 def curso_medible(serie):

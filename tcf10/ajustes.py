@@ -93,9 +93,9 @@ REGISTRO: tuple[Var, ...] = (
         "AAAA-MM-DD separadas por coma. Las 8 semanas del plan se cuentan desde aquí y cierran el domingo. Vacía = "
         "la fecha de inicio de la pestaña COHORTES", "tcf10", "icp_inicios", defecto="2026-11-10,2026-11-17"),
     Var("TCF10_CURSOS_EXCLUIDOS", G5, "Cursos del SIS que NO cuentan para horas, ICP ni aprobación (expresión regular "
-        "sobre el nombre del curso, sin distinguir mayúsculas). Dic-2026: los de Certificación Industria, que se "
-        "miden aparte en su propia página", "tcf10", "cursos_excluidos",
-        defecto=r"certificaci[oó]n\s*(de\s*)?industria"),
+        "sobre el nombre del curso, sin distinguir mayúsculas). Dic-2026: los de Certificación Industria (se "
+        "miden aparte en su propia página) y los de Prueba Técnica", "tcf10", "cursos_excluidos",
+        defecto=r"certificaci[oó]n\s*(de\s*)?industria|prueba\s+t[eé]cnica"),
     Var("TCF10_CACHE_MINUTOS", G5, "Minutos que se guardan en memoria los datos leídos", "tcf10", "cache_minutos",
         defecto="360"),
     Var("TCF10_DIVISOR_TIME_VIEW", G5, "Divisor del tiempo de plataforma del SIS (segundos → horas)", "tcf10",

@@ -1285,9 +1285,9 @@ def _certificacion_crudo(patron: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     ds = (_cfg().get("sis_dataset") or dataset_crudo()).strip().strip("`")
     excl = ", ".join(str(int(x)) for x in C.USUARIOS_PRUEBA) or "-1"
     cli = _cliente_bq()
-    det = _consulta(cli, CI.SQL_DETALLE.format(ds=ds, excl=excl, excluido=C.sql_curso_excluido()),
+    det = _consulta(cli, CI.SQL_DETALLE.format(ds=ds, excl=excl, excluido=C.sql_curso_certificacion()),
                     "detalle de Certificación Industria")
-    ins = _consulta(cli, CI.SQL_INSCRITOS.format(ds=ds, excl=excl, excluido=C.sql_curso_excluido()),
+    ins = _consulta(cli, CI.SQL_INSCRITOS.format(ds=ds, excl=excl, excluido=C.sql_curso_certificacion()),
                     "inscritos de Certificación Industria")
     return det, ins
 
@@ -1302,7 +1302,7 @@ def certificacion(corte: pd.Timestamp | None = None, ids_demo: tuple[int, ...] =
                                                 "la fuente Sheet del SIS no está disponible.")
     else:
         try:
-            det, ins = _certificacion_crudo(C.patron_cursos_excluidos())
+            det, ins = _certificacion_crudo(C.PATRON_CERTIFICACION)
         except ErrorConfiguracion as e:
             return pd.DataFrame(), pd.DataFrame(), str(e)
     return CI.por_persona(det, ins, C.LECCION_CERTIFICADO, C.LECCION_ENTREGABLE, corte), det, ""

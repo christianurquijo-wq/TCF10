@@ -17,8 +17,9 @@ def _det(filas):
 def test_patron_reconoce_los_cursos():
     s = pd.Series([MKT, AUX, "certificacion de industria x", "Nivel Básico Marketing digital y finanzas",
                    "Prueba Técnica Marketing Digital", None])
-    assert C.curso_medible(s).tolist() == [False, False, False, True, True, True]
+    assert C.curso_medible(s).tolist() == [False, False, False, True, False, True]
     assert "NOT REGEXP_CONTAINS" in C.sql_curso_medible() and "(?i)" in C.sql_curso_medible()
+    assert "prueba" not in C.sql_curso_certificacion() and "industria" in C.sql_curso_certificacion()
 
 
 def test_sis_sheet_quita_los_cursos():
