@@ -263,3 +263,15 @@ def test_tipo_de_dia_colombia():
     t = C.tipo_dia(pd.to_datetime(["2026-12-07", "2026-12-08", "2026-12-12", "2026-12-13", "2027-01-11"]))
     assert t[0] == "Día hábil" and t[2] == t[3] == "Fin de semana"
     assert t[1].startswith("Festivo") and t[4].startswith("Festivo")
+
+
+def test_aprobado_aunque_la_formalizacion_diga_retirado_si_hay_seguimiento():
+    b, a = _persona(1, 8, 40.0, 8, 8, "2026-11-12")
+    b2, a2 = _persona(2, 8, 40.0, 8, 8, "2026-11-12")
+    b["estado"] = b2["estado"] = "Retirado"
+    b["seg_disponible"] = True
+    b["abandono_confirmado"] = False
+    b2["seg_disponible"] = False
+    df = _tipificados([(b, a), (b2, a2)])
+    assert df.loc[1, "culmino"] and df.loc[1, "riesgo"] == C.APROBADO
+    assert not df.loc[2, "culmino"] and df.loc[2, "riesgo"] == C.ABANDONO

@@ -1055,6 +1055,40 @@ def correos(base: pd.DataFrame, corte: pd.Timestamp) -> tuple[pd.DataFrame, str]
     return co, ""
 
 
+SQL_APROBADOS_SIS = """
+WITH sincronico AS (
+  SELECT SAFE_CAST(incremental AS INT64) AS id_sis, ANY_VALUE(CAST(student_doc AS STRING)) AS documento,
+         SUM(attended_sessions) AS sesiones_asistidas
+  FROM `{ds}.VTD10_student_attendance_per_group_summary` GROUP BY id_sis
+),
+asincronico AS (
+  SELECT SAFE_CAST(incremental AS INT64) AS id_sis,
+         SUM(IF(LOWER(TRIM(CAST(component_category AS STRING))) = 'resource'
+                AND LOWER(CAST(is_completed AS STRING)) IN ('true', '1'),
+                SAFE_CAST(pedagogical_time AS FLOAT64), 0)) / 3600 AS horas_asinc
+  FROM `{ds}.VTD10_student_progress_detail` GROUP BY id_sis
+)
+SELECT COALESCE(s.id_sis, a.id_sis) AS id_sis, s.documento,
+       LEAST(COALESCE(s.sesiones_asistidas, 0) * {horas_sesion}, {tope_sinc}) AS horas_sinc,
+       LEAST(COALESCE(a.horas_asinc, 0), {tope_asinc}) AS horas_asinc
+FROM sincronico s FULL OUTER JOIN asincronico a USING (id_sis)
+WHERE COALESCE(s.id_sis, a.id_sis) IS NOT NULL
+  AND LEAST(COALESCE(s.sesiones_asistidas, 0) * {horas_sesion}, {tope_sinc})
+      + LEAST(COALESCE(a.horas_asinc, 0), {tope_asinc}) >= {meta}
+"""
+
+
+@st.cache_data(ttl=TTL, show_spinner="Consultando los aprobados en el SIS…")
+def aprobados_sis() -> pd.DataFrame:
+    from tcf10 import config as C
+    if modo_demo():
+        return pd.DataFrame(columns=["id_sis", "documento", "horas_sinc", "horas_asinc"])
+    ds = _cfg().get("sis_dataset") or dataset_crudo()
+    sql = SQL_APROBADOS_SIS.format(ds=ds, horas_sesion=float(C.HORAS_POR_SESION), tope_sinc=C.HORAS_SINCRONICAS,
+                                   tope_asinc=C.HORAS_ASINCRONICAS, meta=C.HORAS_CULMINACION)
+    return _cliente_bq().query(sql).to_dataframe(create_bqstorage_client=False)
+
+
 @st.cache_data(ttl=TTL, show_spinner="Cargando datos…")
 def identidades() -> pd.DataFrame:
     from tcf10 import base_atenea as B

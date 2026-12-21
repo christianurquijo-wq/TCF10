@@ -393,6 +393,10 @@ ENTRADAS: list[Entrada] = [
        "Excel con el ICP de cada participante al cierre de la semana elegida (domingo 11:59 p. m.), resumen por "
        "programa y nivel y la línea base usada. Pide confirmación antes de generar.", "Anexo 1 · ICP",
        "Reporte por cohorte y semana", "reporte icp semana cohorte excel"),
+    _e("interno-revision-icp", "Conciliación de aprobados con el SIS", T,
+       "Aprobados del tablero frente a quienes tienen 63 h en el SIS, con el motivo de cada diferencia (cuenta de "
+       "prueba, no está en la base, no formalizado, otro ID SIS, otro estado).", "Anexo 1 · ICP · culminación",
+       "Aprobados vs. SIS", "aprobados conciliacion sis diferencia cifra 63 horas"),
     *_reportes(""),
 ]
 
@@ -528,7 +532,8 @@ _INT = {
          "¿Cómo estaba el ICP de la cohorte al cierre de una semana?"),
         (("Por participante", "Cálculo paso a paso, filtros, buscador y CSV."),
          ("Línea base por cohorte", "Horas acumuladas por curso, nivel y semana del Detalle."),
-         ("Reporte por cohorte y semana", "Excel al cierre de la semana, con confirmación."))),
+         ("Reporte por cohorte y semana", "Excel al cierre de la semana, con confirmación."),
+         ("Aprobados vs. SIS", "Por qué difieren los aprobados del tablero y los del SIS, persona por persona."))),
 }
 _AT = {
     "indice": Ficha("travel_explore", S, "Encuentra cualquier dato del tablero y llega a él con un clic."),

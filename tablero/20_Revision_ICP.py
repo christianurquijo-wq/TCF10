@@ -56,8 +56,9 @@ def _pivote(t: pd.DataFrame, exigida: int) -> pd.DataFrame:
     return p
 
 
-pest_personas, pest_linea, pest_reporte = ui.pestanas(["Por participante", "Línea base por cohorte",
-                                                       "Reporte por cohorte y semana"], "icp")
+pest_personas, pest_linea, pest_reporte, pest_conc = ui.pestanas(["Por participante", "Línea base por cohorte",
+                                                                  "Reporte por cohorte y semana",
+                                                                  "Aprobados vs. SIS"], "icp")
 
 with pest_personas:
     f = ui.barra_filtros(df, "icp", ("cohorte", "perfil", "nivel", "grupo"))
@@ -199,3 +200,44 @@ with pest_reporte:
             if st.button("Generar reporte de cohorte y semana", icon=":material/summarize:", key="icp_rep_btn"):
                 st.session_state.pop("icp_rep_archivo", None)
                 _confirmar(n, semana, cierre)
+
+with pest_conc:
+    from tcf10 import conciliacion as K
+    st.markdown("Compara **«Aprobado Operador» del tablero** con las personas que tienen **63 h válidas o más en el "
+                "SIS** (misma regla: sesiones × 4 h hasta 31,5 h + recursos completados hasta 58,5 h). El tablero solo "
+                "cuenta a los formalizados de la base de Formalización y excluye las cuentas de prueba.")
+    if data.modo_demo():
+        st.info("Disponible con los datos reales (BigQuery).", icon=":material/info:")
+    elif st.button("Consultar el SIS y conciliar", icon=":material/compare_arrows:", key="icp_conc_btn"):
+        st.session_state["icp_conc"] = True
+    if st.session_state.get("icp_conc") and not data.modo_demo():
+        try:
+            sis = data.aprobados_sis()
+        except Exception as e:
+            st.error(f"No se pudo consultar el SIS: {type(e).__name__}: {str(e)[:300]}", icon=":material/error:")
+            sis = None
+        if sis is not None:
+            c = K.conciliar(sis, df)
+            r = K.resumen(c, df)
+            k1, k2, k3 = st.columns(3)
+            with k1:
+                ui.tarjeta("Aprobados en el SIS", ui.num(r["sis"]), "63 h válidas o más (vistas VTD10)", ui.NOCHE)
+            with k2:
+                ui.tarjeta("Aprobados en el tablero", ui.num(r["tablero"]), "formalizados, sin cuentas de prueba",
+                           ui.AZUL)
+            with k3:
+                ui.tarjeta("Diferencias", ui.num(r["diferencias"]), "personas que explican la brecha", ui.NARANJA)
+            dif = c[c["motivo"] != K.EN_AMBOS].copy()
+            if dif.empty:
+                st.success("Las dos cifras coinciden persona por persona.", icon=":material/check_circle:")
+            else:
+                st.markdown("**Personas que explican la diferencia**")
+                st.dataframe(dif.rename(columns={
+                    "id_sis": "ID SIS (SIS)", "documento_sis": "Documento (SIS)", "horas_sis": "Horas en el SIS",
+                    "id_sis_tablero": "ID SIS en el tablero", "estado_tablero": "Estado en el tablero",
+                    "horas_tablero": "Horas en el tablero", "motivo": "Motivo"}), hide_index=True, width="stretch",
+                    column_config={"ID SIS (SIS)": st.column_config.NumberColumn(format="%d"),
+                                   "ID SIS en el tablero": st.column_config.NumberColumn(format="%d")})
+            st.download_button("Descargar conciliación (CSV)", c.to_csv(index=False).encode("utf-8-sig"),
+                               f"tcf10_conciliacion_aprobados_{hoy:%Y%m%d}.csv", "text/csv",
+                               icon=":material/download:", key="icp_conc_dl")

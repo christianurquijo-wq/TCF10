@@ -6,7 +6,7 @@ import pandas as pd
 from tcf10 import config as C
 
 NIVELES_RIESGO = C.EN_CURSO
-VERSION = "2026-12-17 ICP semanas 1 a N (incluye la semana en curso)"
+VERSION = "2026-12-21 aprobado aunque la Formalización diga Retirado"
 
 
 def _n(x) -> str:
@@ -49,7 +49,8 @@ def preparar(benef: pd.DataFrame, avance: pd.DataFrame, cohortes: pd.DataFrame,
     df["seg_disponible"] = [v is True or (hasattr(v, "dtype") and bool(v)) for v in df["seg_disponible"]]
     df["abandono_confirmado"] = ([v is True or (hasattr(v, "dtype") and bool(v)) for v in df["abandono_confirmado"]]
                                  if "abandono_confirmado" in df else False)
-    df["culmino"] = df["enrolado"] & ~df["retirado"] & (
+    bloquea_retiro = df["retirado"] & ~pd.Series(df["seg_disponible"], index=df.index).astype(bool)
+    df["culmino"] = df["enrolado"] & ~bloquea_retiro & (
         (df["horas_validas"] >= C.HORAS_CULMINACION - 1e-9) | df["estado"].eq("Culminado"))
 
     inicio = pd.to_datetime(df["fecha_inicio"])
