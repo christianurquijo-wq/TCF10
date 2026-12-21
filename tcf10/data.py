@@ -1278,38 +1278,56 @@ def _completar_grupo(benef: pd.DataFrame, avance: pd.DataFrame) -> pd.DataFrame:
     return benef
 
 
-@st.cache_data(ttl=TTL, show_spinner="Leyendo los cursos de Certificación Industria…")
-def _certificacion_crudo(patron: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _ids_certificacion() -> dict:
+    return {k: ajustes.valor(v) for k, v in (
+        ("curso_marketing", "TCF10_CI_CURSO_MARKETING"),
+        ("recurso_entregable_marketing", "TCF10_CI_RECURSO_ENTREGABLE_MARKETING"),
+        ("config_entregable_marketing", "TCF10_CI_CONFIG_ENTREGABLE_MARKETING"),
+        ("categoria_config_entregable", "TCF10_CI_CATEGORIA_CONFIG_ENTREGABLE"),
+        ("entregables_desde", "TCF10_CI_ENTREGABLES_DESDE"), ("configs_desde", "TCF10_CI_CONFIGS_DESDE"))}
+
+
+def certificacion_completa() -> bool:
+    from tcf10 import certificacion as CI
+    i = _ids_certificacion()
+    return all(CI.ID_SIS.match(i[k] or "") for k in ("curso_marketing", "recurso_entregable_marketing",
+                                                     "config_entregable_marketing", "categoria_config_entregable"))
+
+
+@st.cache_data(ttl=TTL, show_spinner="Leyendo el reporte de Certificación Industria…")
+def _certificacion_reporte(llave: str) -> pd.DataFrame:
     from tcf10 import certificacion as CI
     from tcf10 import config as C
-    ds = (_cfg().get("sis_dataset") or dataset_crudo()).strip().strip("`")
+    from tcf10 import contacto
+    vistas = (_cfg().get("sis_dataset") or dataset_crudo()).strip().strip("`")
+    crudo = None
+    if certificacion_completa():
+        crudo = contacto.datasets()["ds_sis"]
     excl = ", ".join(str(int(x)) for x in C.USUARIOS_PRUEBA) or "-1"
-    cli = _cliente_bq()
-    det = _consulta(cli, CI.SQL_DETALLE.format(ds=ds, excl=excl, excluido=C.sql_curso_certificacion()),
-                    "detalle de Certificación Industria")
-    ins = _consulta(cli, CI.SQL_INSCRITOS.format(ds=ds, excl=excl, excluido=C.sql_curso_certificacion()),
-                    "inscritos de Certificación Industria")
-    return det, ins
+    return _consulta(_cliente_bq(), CI.sql_reporte(vistas, crudo, _ids_certificacion(), excl),
+                     "reporte de Certificación Industria")
 
 
 def certificacion(corte: pd.Timestamp | None = None, ids_demo: tuple[int, ...] = ()) -> tuple[pd.DataFrame, pd.DataFrame, str]:
     from tcf10 import certificacion as CI
     from tcf10 import config as C
     if modo_demo():
-        det, ins = CI.demo(list(ids_demo), hasta=corte)
+        rep = CI.demo(list(ids_demo), hasta=corte)
     elif fuente_sis() != "bq":
         return pd.DataFrame(), pd.DataFrame(), ("Certificación Industria se lee directo de BigQuery (sis_dataset); con "
                                                 "la fuente Sheet del SIS no está disponible.")
     else:
         try:
-            det, ins = _certificacion_crudo(C.PATRON_CERTIFICACION)
-        except ErrorConfiguracion as e:
+            rep = _certificacion_reporte("|".join(f"{k}={v}" for k, v in sorted(_ids_certificacion().items())))
+        except (ErrorConfiguracion, ajustes.FaltaAjuste) as e:
             return pd.DataFrame(), pd.DataFrame(), str(e)
-    return CI.por_persona(det, ins, C.LECCION_CERTIFICADO, C.LECCION_ENTREGABLE, corte), det, ""
+    return CI.por_persona(rep, C.LECCION_CERTIFICADO, corte), rep, ""
 
 
 def _con_certificacion(benef: pd.DataFrame, corte: pd.Timestamp | None) -> pd.DataFrame:
     from tcf10 import certificacion as CI
+    if not certificacion_completa():
+        return benef
     try:
         t, _, aviso = certificacion(corte)
     except Exception:
@@ -1325,5 +1343,5 @@ def _con_certificacion(benef: pd.DataFrame, corte: pd.Timestamp | None) -> pd.Da
 
 def refrescar() -> None:
     for f in (_leer_sheet, _sis_sheet, _formalizacion_cruda, _base_formalizacion, identidades, _asignacion,
-              _seguimiento, _incentivos, _analisis, _correos_crudos, _detalle_lineas, _certificacion_crudo):
+              _seguimiento, _incentivos, _analisis, _correos_crudos, _detalle_lineas, _certificacion_reporte):
         f.clear()

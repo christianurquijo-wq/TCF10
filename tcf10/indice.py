@@ -84,8 +84,8 @@ PAGINAS: dict[str, Pagina] = {p.url: p for p in [
            "Cálculo del ICP paso a paso por participante, línea base de cada cohorte y reporte por cohorte y semana.",
            "icp", ("interno-avance", "interno-bases-formacion")),
     Pagina("interno-certificacion-industria", "tablero/21_Certificacion_industria.py", "Certificación industria",
-           "interna", "Cursos de Google Skills (fuera de horas, ICP y aprobación): inscritos, avance, entregable, "
-           "certificado para el Pago 3, recursos consumidos y detalle por participante.", "ci",
+           "interna", "Cursos de Google Skills (fuera de horas, ICP y aprobación): certificados, simulaciones y notas, "
+           "entregable, avance, estado por actividad y detalle por participante (reemplaza el reporte manual).", "ci",
            ("interno-revision-icp", "interno-evidencias")),
     Pagina("indice", "vista_atenea/0_Indice.py", "Índice", "atenea", "Buscador y mapa de todo lo que hay en el tablero."),
     Pagina("resumen", "vista_atenea/1_Resumen.py", "Resumen", "atenea",
@@ -540,13 +540,13 @@ _INT = {
          ("Aprobados vs. SIS", "Por qué difieren los aprobados del tablero y los del SIS, persona por persona."))),
     "interno-certificacion-industria": Ficha(
         "workspace_premium", S, "Los cursos de Certificación Industria (Google Skills), medidos aparte de TCF10.",
-        ("¿Cuántos están inscritos en Certificación Industria?", "¿Quién ya se certificó?",
-         "¿Cómo va el índice de éxito del Pago 3?", "¿Quién no ha hecho el entregable?",
-         "¿Qué recursos de Google Skills se usan más?"),
-        (("Embudo y avance", "Inscritos, actividad, certificación y entregable por curso, cohorte y grupo."),
-         ("Recursos consumidos", "Personas que abrieron y completaron cada recurso, y horas."),
-         ("Detalle por participante", "Avance, recursos, entregable y certificado de cada persona, en Excel."))),
-}
+        ("¿Cuántos están certificados en industria?", "¿Quién completó la Simulación 1 o la 2?",
+         "¿A quién le falta adjuntar el entregable?", "¿Cómo va el índice de éxito del Pago 3?",
+         "¿Qué notas sacaron en las simulaciones?", "¿Quién tiene avance del 0 %?"),
+        (("Embudo y avance", "Inscritos, simulaciones, entregable y certificados por curso, cohorte y grupo."),
+         ("Simulaciones", "Notas de Simulación 1 y 2: distribución y promedio por grupo."),
+         ("Actividades y recursos", "Estado de cada lección, recurso y entregable; horas y notas."),
+         ("Detalle por participante", "Cada persona en Excel y el reporte por actividad igual al Sheet manual."))),}
 _AT = {
     "indice": Ficha("travel_explore", S, "Encuentra cualquier dato del tablero y llega a él con un clic."),
     "resumen": Ficha("dashboard", S, "La foto general del programa y las metas del contrato.",

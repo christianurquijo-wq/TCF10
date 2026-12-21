@@ -548,7 +548,8 @@ def pestanas(nombres: list[str], clave: str):
 
 
 ETIQUETAS_BARRA = {"cohorte": "Cohorte", "grupo": "Grupo", "franja": "Jornada", "docente": "Docente",
-                   "perfil": "Programa", "nivel": "Nivel", **C.CARACTERIZACION}
+                   "perfil": "Programa", "nivel": "Nivel", "curso_corto": "Curso", "grupo_curso": "Grupo del curso",
+                   "segmento": "Aprobó TCF10", **C.CARACTERIZACION}
 
 
 def opciones_caract(serie: pd.Series) -> list[str]:
@@ -652,7 +653,9 @@ def barra_filtros(df: pd.DataFrame, pagina: str, columnas=("cohorte", "perfil", 
 
 ETIQUETAS_FILTRO = {"grupo": "Grupo", "riesgo": "Estado", "cohorte": "Cohorte", "tipo_ruta": "Ruta al 70 %",
                     "curso": "Curso", "periodo": "Fecha", "docente": "Docente", "franja": "Franja",
-                    "feedbacks_hechos": "Feedbacks completados", "estado_feedback": "Estado de Feedbacks"}
+                    "feedbacks_hechos": "Feedbacks completados", "estado_feedback": "Estado de Feedbacks",
+                    "curso_corto": "Curso", "grupo_curso": "Grupo del curso", "segmento": "Aprobó TCF10",
+                    "etapa": "Etapa", "entregable": "Entregable"}
 
 
 def _clave_filtros(pagina: str) -> str:

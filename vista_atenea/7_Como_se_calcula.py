@@ -58,7 +58,7 @@ st.markdown(f"""
 - **Enrolamiento:** formalizados ÷ {ui.num(C.CUPOS_CONTRATADOS)} cupos contratados.
 - **Culminación (contrato):** personas aprobadas, con {ui.num(C.HORAS_CULMINACION)} h completadas o más.
 - **Índice de éxito:** culminados con certificado de industria ÷ culminados. Certificado = completó la lección
-  «Certificación oficial» de un curso de Certificación Industria en la plataforma.
+  «Certificación oficial» de un curso de Certificación Industria y cargó su entregable.
 - **Tránsito laboral:** personas formales en PILA a 3 meses de terminar ÷ culminados (solo convocatoria abierta).
 - Las metas se calculan sobre toda la base, sin filtros, y se liquidan al cierre de las cohortes según el contrato
   ATENEA-497-2026. Las cifras de esta herramienta son de seguimiento; la liquidación oficial se hace con los soportes

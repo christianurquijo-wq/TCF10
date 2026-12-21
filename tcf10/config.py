@@ -82,7 +82,7 @@ PAGOS = {
         "nombre": "Pago 3 · Índice de éxito",
         "pct_contrato": 0.06,
         "indice_ofertado": 0.60,
-        "formula": "Culminados con certificado de industria (lección «Certificación oficial») ÷ personas que culminaron",
+        "formula": "Culminados con certificado de industria (lección «Certificación oficial» + entregable cargado) ÷ personas que culminaron",
     },
     "tml": {
         "nombre": "Pago 4 · Tránsito al mercado laboral",

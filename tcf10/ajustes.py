@@ -96,6 +96,18 @@ REGISTRO: tuple[Var, ...] = (
         "sobre el nombre del curso, sin distinguir mayúsculas). Dic-2026: los de Certificación Industria (se "
         "miden aparte en su propia página) y los de Prueba Técnica", "tcf10", "cursos_excluidos",
         defecto=r"certificaci[oó]n\s*(de\s*)?industria|prueba\s+t[eé]cnica"),
+    Var("TCF10_CI_CURSO_MARKETING", G5, "ID (course_id) del curso Certificación Industria nivel básico - Marketing",
+        vista="interna"),
+    Var("TCF10_CI_RECURSO_ENTREGABLE_MARKETING", G5, "ID (resource_id) del recurso «Entregable: nivel básico - "
+        "Marketing»", vista="interna"),
+    Var("TCF10_CI_CONFIG_ENTREGABLE_MARKETING", G5, "ID de la configuración (academic_resource_config) del entregable "
+        "de Marketing", vista="interna"),
+    Var("TCF10_CI_CATEGORIA_CONFIG_ENTREGABLE", G5, "ID de la categoría (SOURCE_CONFIG_CATEGORY) de las "
+        "configuraciones de entregables", vista="interna"),
+    Var("TCF10_CI_ENTREGABLES_DESDE", G5, "Fecha (AAAA-MM-DD) desde la que cuentan los intentos de carga del "
+        "entregable", vista="interna", defecto="2026-12-07"),
+    Var("TCF10_CI_CONFIGS_DESDE", G5, "Fecha (AAAA-MM-DD) desde la que se buscan configuraciones nuevas de "
+        "entregable (rondas)", vista="interna", defecto="2026-12-01"),
     Var("TCF10_CACHE_MINUTOS", G5, "Minutos que se guardan en memoria los datos leídos", "tcf10", "cache_minutos",
         defecto="360"),
     Var("TCF10_DIVISOR_TIME_VIEW", G5, "Divisor del tiempo de plataforma del SIS (segundos → horas)", "tcf10",

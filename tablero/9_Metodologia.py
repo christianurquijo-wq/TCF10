@@ -18,7 +18,7 @@ asistencia × 4 h por sesión; asincrónicas = Horas_Plataforma_Acreditadas: tie
 (pedagogical_time de VTD10_student_progress_detail, en segundos ÷ 3.600, solo en recursos completados:
 component_category = "resource" e is_completed = TRUE, igual que en Looker Studio) sumado por persona; cuenta hasta 58,5 h. Se excluyen los usuarios de prueba
 y los cursos de **Certificación Industria** y **Prueba Técnica** (course_name según `TCF10_CURSOS_EXCLUIDOS`): no suman
-horas, ICP ni aprobación; los de Certificación Industria se miden en su propia página y completar su lección «Certificación oficial» es el certificado del Pago 3. La base de beneficiarios, grupos, docentes, retiros,
+horas, ICP ni aprobación; los de Certificación Industria se miden en su propia página y completar su lección «Certificación oficial» y cargar el entregable es el certificado del Pago 3. La base de beneficiarios, grupos, docentes, retiros,
 certificación y situación laboral sale del Google Sheet operativo.
 
 **Estados del participante** (cuadro de parámetros de Kuepa EduTech, nov-2026):
