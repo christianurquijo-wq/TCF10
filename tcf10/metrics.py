@@ -180,7 +180,7 @@ def pagos(df: pd.DataFrame) -> list[dict]:
         "medible": enrolados > 0, "estado": "En curso" if enrolados else "Sin datos",
     })
 
-    certificados = int(_marcados(df, "certificado").sum())
+    certificados = int(_marcados(df[df["culmino"]], "certificado").sum())
     hay_cert = _hay_dato(df, "certificado")
     salida.append(_indice("exito", certificados, culminados, medible=bool(hay_cert and culminados),
                           final=todas_cerradas,

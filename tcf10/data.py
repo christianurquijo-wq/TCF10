@@ -731,6 +731,7 @@ SELECT
   MAX(last_updated_statistics)                                                  AS last_updated_statistics
 FROM `{ds}.VTD10_student_progress_detail`
 WHERE SAFE_CAST(incremental AS INT64) NOT IN ({excl})
+  AND {medible}
 GROUP BY incremental
 """
 
@@ -743,6 +744,7 @@ SELECT
   MIN(IF(LOWER(CAST(is_completed AS STRING)) IN ('true', '1'), completed_date, NULL)) AS fecha
 FROM `{ds}.VTD10_student_progress_detail`
 WHERE SAFE_CAST(incremental AS INT64) NOT IN ({excl})
+  AND {medible}
   AND TRIM(component_name) IN ({nombres})
 GROUP BY incremental, feedback
 """
@@ -766,16 +768,20 @@ def _sis_bigquery() -> dict[str, pd.DataFrame]:
         cols = [c for c in sis_sheet.COLUMNAS[clave] + EXTRAS_BQ.get(clave, []) if c in disponibles[vista]]
         idc = "user_incremental" if clave == "basica" else "incremental"
         filtro = f"SAFE_CAST({idc} AS INT64) NOT IN ({excl})"
+        if clave in ("prog_det", "prog_cur") and "course_name" in disponibles[vista]:
+            filtro += " AND " + C.sql_curso_medible()
         if clave == "prog_det":
             filtro += (" AND (completed_date IS NOT NULL OR LOWER(CAST(is_completed AS STRING)) IN ('true', '1'))"
                        if "is_completed" in disponibles[vista] else " AND completed_date IS NOT NULL")
         consultas[clave] = (f"SELECT {', '.join(f'`{c}`' for c in dict.fromkeys(cols))} FROM `{ds}.{vista}` "
                             f"WHERE {filtro}", vista)
     if "VTD10_student_progress_detail" in disponibles:
-        consultas["prog_est"] = (SQL_POR_ESTUDIANTE.format(ds=ds, excl=excl), "horas de plataforma por estudiante")
+        consultas["prog_est"] = (SQL_POR_ESTUDIANTE.format(ds=ds, excl=excl, medible=C.sql_curso_medible()),
+                                 "horas de plataforma por estudiante")
         if {"component_name", "is_completed"} <= disponibles["VTD10_student_progress_detail"]:
             nombres = ", ".join(f"'Feedback {i}'" for i in range(1, C.FEEDBACKS_TOTAL + 1))
-            consultas["feedback"] = (SQL_FEEDBACK.format(ds=ds, excl=excl, nombres=nombres), "feedbacks por estudiante")
+            consultas["feedback"] = (SQL_FEEDBACK.format(ds=ds, excl=excl, nombres=nombres,
+                                                         medible=C.sql_curso_medible()), "feedbacks por estudiante")
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=len(consultas) or 1) as ex:
         futuros = {clave: ex.submit(_consulta, cliente, sql, nombre) for clave, (sql, nombre) in consultas.items()}
@@ -904,6 +910,8 @@ def cargar(corte: pd.Timestamp | None = None) -> tuple[pd.DataFrame, pd.DataFram
     if corte is not None and "fecha_desistimiento" in benef:
         despues = benef["estado"].eq("Retirado") & (benef["fecha_desistimiento"] > pd.Timestamp(corte))
         benef.loc[despues, "estado"] = "Enrolado"
+    if fuente_sis() == "bq":
+        benef = _con_certificacion(benef, corte)
     return _con_caracterizacion(benef), avance, cohortes, False
 
 
@@ -1066,7 +1074,7 @@ asincronico AS (
          SUM(IF(LOWER(TRIM(CAST(component_category AS STRING))) = 'resource'
                 AND LOWER(CAST(is_completed AS STRING)) IN ('true', '1'),
                 SAFE_CAST(pedagogical_time AS FLOAT64), 0)) / 3600 AS horas_asinc
-  FROM `{ds}.VTD10_student_progress_detail` GROUP BY id_sis
+  FROM `{ds}.VTD10_student_progress_detail` WHERE {medible} GROUP BY id_sis
 )
 SELECT COALESCE(s.id_sis, a.id_sis) AS id_sis, s.documento,
        LEAST(COALESCE(s.sesiones_asistidas, 0) * {horas_sesion}, {tope_sinc}) AS horas_sinc,
@@ -1084,7 +1092,8 @@ def aprobados_sis() -> pd.DataFrame:
     if modo_demo():
         return pd.DataFrame(columns=["id_sis", "documento", "horas_sinc", "horas_asinc"])
     ds = _cfg().get("sis_dataset") or dataset_crudo()
-    sql = SQL_APROBADOS_SIS.format(ds=ds, horas_sesion=float(C.HORAS_POR_SESION), tope_sinc=C.HORAS_SINCRONICAS,
+    sql = SQL_APROBADOS_SIS.format(ds=ds, medible=C.sql_curso_medible(), horas_sesion=float(C.HORAS_POR_SESION),
+                                   tope_sinc=C.HORAS_SINCRONICAS,
                                    tope_asinc=C.HORAS_ASINCRONICAS, meta=C.HORAS_CULMINACION)
     return _cliente_bq().query(sql).to_dataframe(create_bqstorage_client=False)
 
@@ -1269,7 +1278,52 @@ def _completar_grupo(benef: pd.DataFrame, avance: pd.DataFrame) -> pd.DataFrame:
     return benef
 
 
+@st.cache_data(ttl=TTL, show_spinner="Leyendo los cursos de Certificación Industria…")
+def _certificacion_crudo(patron: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    from tcf10 import certificacion as CI
+    from tcf10 import config as C
+    ds = (_cfg().get("sis_dataset") or dataset_crudo()).strip().strip("`")
+    excl = ", ".join(str(int(x)) for x in C.USUARIOS_PRUEBA) or "-1"
+    cli = _cliente_bq()
+    det = _consulta(cli, CI.SQL_DETALLE.format(ds=ds, excl=excl, excluido=C.sql_curso_excluido()),
+                    "detalle de Certificación Industria")
+    ins = _consulta(cli, CI.SQL_INSCRITOS.format(ds=ds, excl=excl, excluido=C.sql_curso_excluido()),
+                    "inscritos de Certificación Industria")
+    return det, ins
+
+
+def certificacion(corte: pd.Timestamp | None = None, ids_demo: tuple[int, ...] = ()) -> tuple[pd.DataFrame, pd.DataFrame, str]:
+    from tcf10 import certificacion as CI
+    from tcf10 import config as C
+    if modo_demo():
+        det, ins = CI.demo(list(ids_demo), hasta=corte)
+    elif fuente_sis() != "bq":
+        return pd.DataFrame(), pd.DataFrame(), ("Certificación Industria se lee directo de BigQuery (sis_dataset); con "
+                                                "la fuente Sheet del SIS no está disponible.")
+    else:
+        try:
+            det, ins = _certificacion_crudo(C.patron_cursos_excluidos())
+        except ErrorConfiguracion as e:
+            return pd.DataFrame(), pd.DataFrame(), str(e)
+    return CI.por_persona(det, ins, C.LECCION_CERTIFICADO, C.LECCION_ENTREGABLE, corte), det, ""
+
+
+def _con_certificacion(benef: pd.DataFrame, corte: pd.Timestamp | None) -> pd.DataFrame:
+    from tcf10 import certificacion as CI
+    try:
+        t, _, aviso = certificacion(corte)
+    except Exception:
+        return benef
+    if aviso or t.empty or "id_sis" not in benef:
+        return benef
+    mapa = CI.certificados_por_id(t)
+    sis = benef["id_sis"].map(lambda i: bool(mapa.get(int(i), False)) if pd.notna(i) else False)
+    actual = benef["certificado"] if "certificado" in benef else pd.Series([None] * len(benef), index=benef.index)
+    benef["certificado"] = actual.where(actual.notna(), sis).astype(object)
+    return benef
+
+
 def refrescar() -> None:
     for f in (_leer_sheet, _sis_sheet, _formalizacion_cruda, _base_formalizacion, identidades, _asignacion,
-              _seguimiento, _incentivos, _analisis, _correos_crudos, _detalle_lineas):
+              _seguimiento, _incentivos, _analisis, _correos_crudos, _detalle_lineas, _certificacion_crudo):
         f.clear()

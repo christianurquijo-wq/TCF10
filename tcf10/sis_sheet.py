@@ -16,7 +16,7 @@ COL_PEDAGOGICO = "pedagogical_time"
 PESTANA_EST = ("Consulta por estudiante", "VTD10_student_progress_by_student")
 COLUMNAS_EST = ["incremental", "horas_plataforma_acreditadas", "ultima_fecha_completada", "ultima_leccion",
                 "ultimo_curso", "last_updated_statistics"]
-VERSION = "2026-11-26 recursos y corte"
+VERSION = "2026-12-21 sin Certificación Industria"
 COLUMNAS = {
     "asis_det": ["incremental", "group_name", "session_id", "session_number", "session_date", "attended",
                  "not_attended", "not_registered", "is_past_session", "last_updated_class_session"],
@@ -87,7 +87,18 @@ def iniciales(nombre) -> str:
     return "".join(p[0].upper() + "." for p in partes[:4])
 
 
+def sin_cursos_excluidos(crudas: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    from tcf10 import config as C
+    salida = dict(crudas)
+    for clave in ("prog_det", "prog_cur"):
+        df = salida.get(clave)
+        if df is not None and "course_name" in df.columns:
+            salida[clave] = df[C.curso_medible(df["course_name"])]
+    return salida
+
+
 def preparar(crudas: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    crudas = sin_cursos_excluidos(crudas)
     faltan = [PESTANAS[k] for k in PESTANAS if k not in crudas and k not in OPCIONALES]
     if faltan:
         raise FaltaEstructura(f"Faltan pestañas del SIS en el Sheet: {', '.join(faltan)}.")

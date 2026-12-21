@@ -83,6 +83,10 @@ PAGINAS: dict[str, Pagina] = {p.url: p for p in [
     Pagina("interno-revision-icp", "tablero/20_Revision_ICP.py", "Revisión del ICP", "interna",
            "Cálculo del ICP paso a paso por participante, línea base de cada cohorte y reporte por cohorte y semana.",
            "icp", ("interno-avance", "interno-bases-formacion")),
+    Pagina("interno-certificacion-industria", "tablero/21_Certificacion_industria.py", "Certificación industria",
+           "interna", "Cursos de Google Skills (fuera de horas, ICP y aprobación): inscritos, avance, entregable, "
+           "certificado para el Pago 3, recursos consumidos y detalle por participante.", "ci",
+           ("interno-revision-icp", "interno-evidencias")),
     Pagina("indice", "vista_atenea/0_Indice.py", "Índice", "atenea", "Buscador y mapa de todo lo que hay en el tablero."),
     Pagina("resumen", "vista_atenea/1_Resumen.py", "Resumen", "atenea",
            "Cifras generales, estado de formación, caracterización y metas del contrato.", None,
@@ -534,6 +538,14 @@ _INT = {
          ("Línea base por cohorte", "Horas acumuladas por curso, nivel y semana del Detalle."),
          ("Reporte por cohorte y semana", "Excel al cierre de la semana, con confirmación."),
          ("Aprobados vs. SIS", "Por qué difieren los aprobados del tablero y los del SIS, persona por persona."))),
+    "interno-certificacion-industria": Ficha(
+        "workspace_premium", S, "Los cursos de Certificación Industria (Google Skills), medidos aparte de TCF10.",
+        ("¿Cuántos están inscritos en Certificación Industria?", "¿Quién ya se certificó?",
+         "¿Cómo va el índice de éxito del Pago 3?", "¿Quién no ha hecho el entregable?",
+         "¿Qué recursos de Google Skills se usan más?"),
+        (("Embudo y avance", "Inscritos, actividad, certificación y entregable por curso, cohorte y grupo."),
+         ("Recursos consumidos", "Personas que abrieron y completaron cada recurso, y horas."),
+         ("Detalle por participante", "Avance, recursos, entregable y certificado de cada persona, en Excel."))),
 }
 _AT = {
     "indice": Ficha("travel_explore", S, "Encuentra cualquier dato del tablero y llega a él con un clic."),

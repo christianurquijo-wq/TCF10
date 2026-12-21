@@ -78,6 +78,8 @@ REPORTES_INTERNOS = [
             url_path="interno-evidencias"),
     st.Page("tablero/20_Revision_ICP.py", title="Revisión del ICP", icon=":material/fact_check:",
             url_path="interno-revision-icp"),
+    st.Page("tablero/21_Certificacion_industria.py", title="Certificación industria", icon=":material/workspace_premium:",
+            url_path="interno-certificacion-industria"),
 ]
 MENU_ATENEA = {"Seguimiento": PAGINAS_ATENEA, "Reportes del contrato": REPORTES_ATENEA}
 MENU_INTERNO = {"Seguimiento": PAGINAS_INTERNAS, "Reportes del contrato": REPORTES_INTERNOS}

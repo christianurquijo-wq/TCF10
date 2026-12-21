@@ -82,7 +82,7 @@ PAGOS = {
         "nombre": "Pago 3 · Índice de éxito",
         "pct_contrato": 0.06,
         "indice_ofertado": 0.60,
-        "formula": "Personas con certificación de industria ÷ personas que culminaron",
+        "formula": "Culminados con certificado de industria (lección «Certificación oficial») ÷ personas que culminaron",
     },
     "tml": {
         "nombre": "Pago 4 · Tránsito al mercado laboral",
@@ -196,3 +196,30 @@ def tipo_dia(fechas, festivos: dict | None = None) -> list[str]:
         festivos = festivos_colombia(min(fechas), max(fechas)) if fechas else {}
     return [f"Festivo · {festivos[f]}" if f in festivos else "Fin de semana" if f.weekday() >= 5 else "Día hábil"
             for f in fechas]
+
+
+PATRON_CURSOS_EXCLUIDOS = r"certificaci[oó]n\s*(de\s*)?industria"
+LECCION_CERTIFICADO = r"certificaci[oó]n\s+oficial"
+LECCION_ENTREGABLE = r"^\s*entregable"
+
+
+def patron_cursos_excluidos() -> str:
+    try:
+        from tcf10 import ajustes
+        return ajustes.valor("TCF10_CURSOS_EXCLUIDOS") or PATRON_CURSOS_EXCLUIDOS
+    except Exception:
+        return PATRON_CURSOS_EXCLUIDOS
+
+
+def sql_curso_medible(columna: str = "course_name") -> str:
+    patron = patron_cursos_excluidos().replace("'", "")
+    return f"NOT REGEXP_CONTAINS(COALESCE(CAST({columna} AS STRING), ''), r'(?i){patron}')"
+
+
+def sql_curso_excluido(columna: str = "course_name") -> str:
+    patron = patron_cursos_excluidos().replace("'", "")
+    return f"REGEXP_CONTAINS(COALESCE(CAST({columna} AS STRING), ''), r'(?i){patron}')"
+
+
+def curso_medible(serie):
+    return ~serie.fillna("").astype(str).str.contains(patron_cursos_excluidos(), case=False, regex=True)

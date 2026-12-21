@@ -39,7 +39,8 @@ st.markdown(f"""
 - **{C.ETQ_SINC} (35 %):** sesiones con docente a las que asistió × {ui.num(C.HORAS_POR_SESION)} h, hasta
   {ui.num(C.HORAS_SINCRONICAS, 1)} h.
 - **{C.ETQ_ASINC} (65 %):** tiempo pedagógico acreditado en los recursos completados de la plataforma, hasta
-  {ui.num(C.HORAS_ASINCRONICAS, 1)} h. Las horas de más en un componente no compensan el otro.
+  {ui.num(C.HORAS_ASINCRONICAS, 1)} h. Las horas de más en un componente no compensan el otro. Los cursos de
+  *Certificación Industria* (Google Skills) no suman horas ni cuentan para el ICP ni para la aprobación.
 - **Horas completadas** = sincrónico + asincrónico, cada uno hasta su tope. **Avance a {ui.num(C.HORAS_CULMINACION)} h** =
   horas completadas ÷ {ui.num(C.HORAS_CULMINACION)} (máximo 100 %).
 - **% asistencia** = sesiones asistidas ÷ sesiones con asistencia registrada.
@@ -55,7 +56,8 @@ st.markdown(f"""
 #### Metas del contrato
 - **Enrolamiento:** formalizados ÷ {ui.num(C.CUPOS_CONTRATADOS)} cupos contratados.
 - **Culminación (contrato):** personas aprobadas, con {ui.num(C.HORAS_CULMINACION)} h completadas o más.
-- **Índice de éxito:** certificados de industria ÷ culminados.
+- **Índice de éxito:** culminados con certificado de industria ÷ culminados. Certificado = completó la lección
+  «Certificación oficial» de un curso de Certificación Industria en la plataforma.
 - **Tránsito laboral:** personas formales en PILA a 3 meses de terminar ÷ culminados (solo convocatoria abierta).
 - Las metas se calculan sobre toda la base, sin filtros, y se liquidan al cierre de las cohortes según el contrato
   ATENEA-497-2026. Las cifras de esta herramienta son de seguimiento; la liquidación oficial se hace con los soportes

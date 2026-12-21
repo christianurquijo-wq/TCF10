@@ -15,6 +15,7 @@ SELECT CAST(component_id AS STRING) AS curso_id, ANY_VALUE(component_name) AS cu
        COUNT(DISTINCT SAFE_CAST(incremental AS INT64)) AS personas
 FROM `{ds}.VTD10_student_progress_course`
 WHERE SAFE_CAST(incremental AS INT64) NOT IN ({excl})
+  AND {medible}
 GROUP BY curso_id
 ORDER BY curso
 """
@@ -199,7 +200,9 @@ def _correr(sql: str, params: list, nombre: str) -> pd.DataFrame:
 
 def cursos() -> pd.DataFrame:
     ds, excl = _ds_excl()
-    return _correr(SQL_CURSOS.format(ds=ds, excl=excl), [], "cursos del SIS")
+    from tcf10 import config as C
+    return _correr(SQL_CURSOS.format(ds=ds, excl=excl, medible=C.sql_curso_medible("component_name")), [],
+                   "cursos del SIS")
 
 
 def consultar(curso_id: str, ids: tuple[int, ...]) -> dict[str, pd.DataFrame]:
