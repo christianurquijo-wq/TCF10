@@ -404,6 +404,17 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
     for i in range(0, len(datos_ab), 3000):
         ws.batch_update(datos_ab[i:i + 3000], value_input_option="USER_ENTERED")
     ws.update(range_name="N3", values=[[semana]], value_input_option="USER_ENTERED")
+    try:
+        cohorte_n = int(pd.Series(cohortes_n).mode().iloc[0]) if cohortes_n else None
+        ritmo = tabla_ritmo(valores, t, semana, _tabla_linea_base(cohorte_n), solo_errores=fin_semana8 is None)
+        if ritmo:
+            ws.batch_update([{"range": rowcol_to_a1(r_, c_), "values": [[v_]]} for r_, c_, v_ in ritmo],
+                            value_input_option="USER_ENTERED")
+            if fin_semana8 is None:
+                avisos.append(f"Tabla de avance esperado (semana {semana}): {len(ritmo)} celda(s) vacías o con error "
+                              "se llenaron con la línea base de la cohorte.")
+    except Exception as e:
+        avisos.append(f"No pude llenar la tabla de avance esperado: {type(e).__name__}: {str(e)[:120]}")
     if "icp" in esc and filas and hasattr(getattr(ws, "spreadsheet", None), "fetch_sheet_metadata"):
         try:
             formato_icp(ws, col["icp"], t + 2, t + 1 + len(filas), dec_pct)
@@ -437,6 +448,46 @@ def patron_icp(previo: str, decimales: int = DECIMALES_PCT_DEFECTO) -> str:
     n = decimales if "%" in p else decimales + 2
     base = re.sub(r"0\.0+", "0", p)
     return re.sub(r"0(?!.*0)", "0" + ("." + "0" * n if n else ""), base, count=1)
+
+
+NIVELES_TABLA = {"BASICO": "Básico", "INTERMEDIO": "Intermedio", "AVANZADO": "Avanzado"}
+
+
+def tabla_ritmo(valores: list[list[str]], t: int, semana: int, tabla_lb: pd.DataFrame,
+                solo_errores: bool = True) -> list[tuple[int, int, float]]:
+    from tcf10 import icp
+    se = icp.semana_exigida(int(semana or 0))
+    out = []
+    for i in range(min(t, len(valores))):
+        fila = valores[i]
+        for j, celda in enumerate(fila):
+            nivel = NIVELES_TABLA.get(_plano(celda))
+            if not nivel:
+                continue
+            programa = next((str(valores[k][j]) for k in range(i - 1, -1, -1)
+                             if j < len(valores[k]) and str(valores[k][j]).strip()
+                             and _plano(valores[k][j]) not in NIVELES_TABLA), "")
+            curso = C._curso_plan(programa)
+            if curso is None:
+                continue
+            actual = str(fila[j + 1]).strip() if j + 1 < len(fila) else ""
+            if solo_errores and actual and not actual.startswith("#"):
+                continue
+            out.append((i + 1, j + 2, round(icp.esperado(tabla_lb, curso, nivel, se)[1], 6)))
+    return out
+
+
+def _tabla_linea_base(cohorte_n) -> pd.DataFrame:
+    from tcf10 import icp
+    try:
+        from tcf10 import data
+        tablas = data.lineas_base()[0]
+        t = tablas.get(int(cohorte_n)) if cohorte_n is not None and not _vacio(cohorte_n) else None
+        if t is not None and not t.empty:
+            return t
+    except Exception:
+        pass
+    return icp.tabla_fija()
 
 
 def formato_icp(ws, j: int, fila_ini: int, fila_fin: int, decimales: int = DECIMALES_PCT_DEFECTO) -> str:

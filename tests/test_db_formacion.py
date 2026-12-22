@@ -323,3 +323,31 @@ def test_decimales_del_icp_elegibles():
     assert ws.escrito["N8"][0][-2] == 0.8123
     assert D.decimales_icp(9) == 6 and D.decimales_icp(-1) == 0 and D.decimales_icp(3) == 3
     assert D.patron_icp("0.0000%", 2) == "0.00%" and D.patron_icp("0.00%", 0) == "0%"
+
+
+def test_tabla_de_avance_esperado_reemplaza_na():
+    from tcf10 import icp
+    vacia = [""] * 21
+    valores = [list(vacia) for _ in range(7)]
+    valores[1][15], valores[1][18] = "Auxiliar de información y Servicio al cliente con enfoque en IA", \
+        "Marketing digital y finanzas con enfoque en IA"
+    for k, n in enumerate(["Básico", "Intermedio", "Avanzado"]):
+        valores[2 + k][15], valores[2 + k][16] = n, "#N/A"
+        valores[2 + k][18], valores[2 + k][19] = n, "#N/A"
+    valores[2][19] = "16,90%"
+    fija = icp.tabla_fija()
+    out = D.tabla_ritmo(valores, 6, 5, fija)
+    celdas = {(r, c): v for r, c, v in out}
+    assert (3, 20) not in celdas and len(out) == 5
+    assert celdas[(3, 17)] == round(icp.esperado(fija, "Auxiliar", "Básico", 5)[1], 6) > 0
+    assert celdas[(5, 20)] == round(icp.esperado(fija, "Marketing", "Avanzado", 5)[1], 6)
+
+
+def test_tabla_de_avance_en_cortes_se_escribe_completa():
+    from tcf10 import icp
+    vacia = [""] * 21
+    valores = [list(vacia) for _ in range(7)]
+    valores[1][15] = "Auxiliar de información"
+    valores[2][15], valores[2][16] = "Básico", "16,90%"
+    assert D.tabla_ritmo(valores, 6, 5, icp.tabla_fija()) == []
+    assert len(D.tabla_ritmo(valores, 6, 5, icp.tabla_fija(), solo_errores=False)) == 1
