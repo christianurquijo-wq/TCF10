@@ -102,7 +102,7 @@ def _id_archivo(e: dict) -> str:
 
 
 def vigente(e: dict, hechos: dict | None) -> str:
-    if e.get("tipo") == "Base" or hechos is None:
+    if e.get("tipo") in ("Base", "Rango") or hechos is None:
         return "vigente"
     from tcf10 import cortes
     actual = hechos.get((e.get("sheet_id"), str(e.get("tipo", "")).lower(), e.get("corte")))

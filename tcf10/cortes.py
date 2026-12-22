@@ -449,6 +449,115 @@ def generar(fecha=None, forzar: bool = False, solo: list[str] | None = None, has
     return resultados
 
 
+TIPO_RANGO = "rango_db_formacion"
+SUBCARPETA_RANGO = "Por rango"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def intervalo_texto(desde, hasta) -> str:
+    d, h = pd.Timestamp(desde), pd.Timestamp(hasta)
+    return (f"desde el {DIAS[d.weekday()]} {d:%d/%m/%Y} a las 00:00 hasta el {DIAS[h.weekday()]} {h:%d/%m/%Y} "
+            "a las 23:59 (hora de Colombia)")
+
+
+def validar_rango(desde, hasta, hoy=None) -> list[str]:
+    from tcf10.ui import hoy_real
+    hoy = pd.Timestamp(hoy or hoy_real()).normalize()
+    errores = []
+    if desde is None or hasta is None:
+        return ["Elige la fecha de inicio y la de fin."]
+    d, h = pd.Timestamp(desde).normalize(), pd.Timestamp(hasta).normalize()
+    if h < d:
+        errores.append("La fecha de fin no puede ser anterior a la de inicio.")
+    if h >= hoy:
+        errores.append(f"La fecha de fin puede ser máximo ayer ({(hoy - pd.Timedelta(days=1)):%d/%m/%Y}): el día de hoy "
+                       "todavía no ha terminado.")
+    return errores
+
+
+def nombre_rango(c: Cohorte, desde, hasta) -> str:
+    return (f"Base_Formación_TCF10_{etiqueta_cohorte(c.titulo)}_Rango_{pd.Timestamp(desde):%d-%m-%Y} 00.00_a_"
+            f"{pd.Timestamp(hasta):%d-%m-%Y} 11.59 p.m.")
+
+
+def _subcarpeta(sesion, carpeta: str, nombre: str) -> str:
+    hay = _listar(sesion, f"'{carpeta}' in parents and trashed = false and mimeType = '{FOLDER}' and name = '{nombre}'",
+                  "id")
+    if hay:
+        return hay[0]["id"]
+    return _ok(sesion.post(DRIVE, params={"supportsAllDrives": "true", "fields": "id"},
+                           json={"name": nombre, "mimeType": FOLDER, "parents": [carpeta]}, timeout=60))["id"]
+
+
+def exportar_xlsx(sesion, file_id: str) -> bytes:
+    r = sesion.get(f"{DRIVE}/{file_id}/export", params={"mimeType": XLSX}, timeout=180)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Drive {r.status_code} al exportar a Excel: {r.text[:200]}")
+    return r.content
+
+
+def generar_rango(desde, hasta, solo: list[str] | None = None, log=print, decimales: int | None = None,
+                  excel: bool = True) -> list[dict]:
+    errores = validar_rango(desde, hasta)
+    if errores:
+        raise ValueError(" ".join(errores))
+    desde, hasta = pd.Timestamp(desde).normalize(), pd.Timestamp(hasta).normalize()
+    carpeta = carpeta_cortes()
+    if not carpeta:
+        raise RuntimeError("Falta la carpeta de cortes: agrega DB_FORMACION_CARPETA_CORTES en el .env o los Secrets.")
+    gc, sesion = conexiones()
+    destino = _subcarpeta(sesion, carpeta, SUBCARPETA_RANGO)
+    lista = [c for c in cohortes(gc, hasta, log) if not solo or c.sheet_id in solo]
+    dec = D.decimales_icp(decimales)
+    texto = intervalo_texto(desde, hasta)
+    log(f"Reconstruyendo los datos {texto}…")
+    app = D.datos_app(hasta, al_corte=True, desde=desde)
+    resultados = []
+    for c in lista:
+        marca = pd.Timestamp.now(tz=TZ).strftime("%Y-%m-%d %H:%M")
+        nombre = nombre_rango(c, desde, hasta)
+        props = {"tcf10_tipo": TIPO_RANGO, "tcf10_origen": c.sheet_id, "tcf10_desde": f"{desde:%Y-%m-%d}",
+                 "tcf10_hasta": f"{hasta:%Y-%m-%d}", "tcf10_version": VERSION_CORTE}
+        try:
+            copia = _copiar(sesion, c.sheet_id, destino, nombre, props,
+                            f"Reporte por rango {texto}, generado el {marca} con los datos del tablero TCF10. "
+                            "Archivo congelado en valores: no se actualiza.")
+            try:
+                libro = gc.open_by_key(copia["id"])
+                ws = D.hoja_seguimiento(libro)
+                D.quitar_columnas_viejas(ws)
+                res = D.escribir_seguimiento(ws, app, hasta, fin_semana8=c.fin_semana8, decimales=dec)
+                D._control(libro, res.pop("_sin_cruce"), hasta, titulo=f"Reporte por rango {texto} · generado {marca}")
+                problemas, generales = res.pop("_validacion", []), res.pop("_generales", [])
+                res.pop("_icp", None)
+                quitar_pestana(libro, D.PESTANA_ICP)
+                avisos = res.pop("avisos", []) + fijar_hoy_y_congelar(libro, hasta)
+                D.enlazar(ws, res.pop("_enlaces", []))
+            except Exception:
+                _papelera(sesion, copia["id"])
+                raise
+            from tcf10 import validacion as V
+            V.registrar([V.entrada("Rango", c.sheet_id, f"{c.titulo} · {nombre}", problemas,
+                                   corte=f"{desde:%Y-%m-%d}_{hasta:%Y-%m-%d}", url=copia.get("webViewLink", ""),
+                                   personas=res["personas"], generales=generales, file_id=copia["id"],
+                                   version=VERSION_CORTE)], sesion=sesion, log=log)
+            r = {"archivo": c.titulo, "nombre": nombre, "url": copia.get("webViewLink"), "intervalo": texto,
+                 "personas": res["personas"], "sin_cruce": res["sin_cruce"], "avisos": avisos,
+                 "revisar": len(problemas) + len(generales), "resumen_validacion": V.resumen(problemas)}
+            if excel:
+                try:
+                    r["xlsx"] = exportar_xlsx(sesion, copia["id"])
+                except Exception as e:
+                    r["avisos"] = avisos + [f"No pude preparar el Excel: {type(e).__name__}: {str(e)[:150]}"]
+            log(f"  ✔ {nombre}: {res['personas']} personas · {copia.get('webViewLink', '')}")
+            resultados.append(r)
+        except Exception as e:
+            msg = f"{type(e).__name__}: {str(e)[:400]}"
+            log(f"  ERROR {c.titulo}: {msg}")
+            resultados.append({"archivo": c.titulo, "intervalo": texto, "error": msg})
+    return resultados
+
+
 def estado(hasta=None, log=lambda *_: None) -> tuple[list[Cohorte], dict, dict]:
     gc, sesion = conexiones()
     carpeta = carpeta_cortes()

@@ -14,6 +14,16 @@ def _registro() -> dict:
     return validacion.leer()
 
 
+def _fecha_entrada(e: dict) -> str:
+    partes = str(e.get("corte", "")).split("_")
+    try:
+        if len(partes) == 2:
+            return f"{pd.Timestamp(partes[0]):%d/%m/%Y} 00:00 – {pd.Timestamp(partes[1]):%d/%m/%Y} 23:59"
+        return f"{pd.Timestamp(partes[0]):%d/%m/%Y}"
+    except (ValueError, TypeError):
+        return str(e.get("corte", ""))
+
+
 def _pintar_banner() -> None:
     with banner:
         try:
@@ -44,14 +54,14 @@ def _pintar_banner() -> None:
                  "*Rehacer este corte*). Al regenerarlos bien, salen de esta alerta.", icon=":material/report:")
         lineas = []
         for e in malos[:20]:
-            fecha = f" {pd.Timestamp(e['corte']):%d/%m/%Y}" if e.get("corte") else ""
+            fecha = f" {_fecha_entrada(e)}" if e.get("corte") else ""
             extra = f" · {' '.join(e['generales'])}" if e.get("generales") else ""
             cuando = f" · revisado {e['revisado']}" if e.get("revisado") else f" · generado {e.get('generado', '')}"
             lineas.append(f"- **{e['tipo']}{fecha}** · [{e['archivo']}]({e['url']}) — {e['resumen']}{extra}{cuando}")
         if len(malos) > 20:
             lineas.append(f"- … y {len(malos) - 20} reporte(s) más (ver el detalle).")
         st.markdown("\n".join(lineas))
-        filas = [{"Reporte": e["tipo"], "Corte": e.get("corte") or "Base viva", "Archivo": e["archivo"],
+        filas = [{"Reporte": e["tipo"], "Corte": _fecha_entrada(e) if e.get("corte") else "Base viva", "Archivo": e["archivo"],
                   "Documento": p.get("documento"), "ID SIS": p.get("id_sis"), "Fila": p.get("fila"),
                   "Estado escrito": p.get("estado"), "Inicio escrito": p.get("inicio", ""),
                   "Fin escrito": p.get("fin", ""), "Qué revisar": p.get("problemas"), "Abrir": e["url"]}
@@ -289,5 +299,69 @@ with der:
                 except Exception as e:
                     res = [{"archivo": elegido, "corte": "", "error": f"{type(e).__name__}: {e}"}]
             _mostrar(res)
+
+st.divider()
+st.subheader("Reporte por rango de fechas")
+st.markdown("Herramienta **adicional** para los reportes que ATENEA pide entre dos fechas: no reemplaza los cortes "
+            "diarios, semanales ni mensuales. Genera **un archivo por cohorte** con el mismo formato y el mismo cálculo "
+            "de un corte, pero solo con la asistencia y los recursos completados **dentro del rango**; estado, ICP, "
+            "abandonos y semana se toman al día final. Queda en la subcarpeta **Por rango** de la carpeta de cortes, "
+            "pasa por la validación de ATENEA y se puede descargar en Excel.")
+ayer = (ui.hoy_real() - pd.Timedelta(days=1)).normalize()
+inicios_coh = [c.inicio for c in lista if c.inicio is not None]
+minimo = min(inicios_coh) if inicios_coh else ayer - pd.Timedelta(days=120)
+if ayer < minimo:
+    st.info("Todavía no hay días completos para reportar.", icon=":material/event_upcoming:")
+else:
+    r1, r2 = st.columns([1, 1])
+    with r1:
+        rango = st.date_input("Fechas (inicio y fin)", value=(max(minimo, ayer - pd.Timedelta(days=6)).date(), ayer.date()),
+                              min_value=minimo.date(), max_value=ayer.date(), format="DD/MM/YYYY", key="rango_fechas",
+                              help="La fecha de fin puede ser máximo ayer: el día de hoy todavía no termina.")
+    with r2:
+        opciones_coh = {c.titulo: c.sheet_id for c in lista}
+        elegidas = st.multiselect("Cohortes", list(opciones_coh), default=list(opciones_coh), key="rango_cohortes",
+                                  help="Se genera un archivo por cada cohorte elegida.")
+    desde_r = pd.Timestamp(rango[0]) if isinstance(rango, (list, tuple)) and len(rango) >= 1 else None
+    hasta_r = pd.Timestamp(rango[1]) if isinstance(rango, (list, tuple)) and len(rango) == 2 else None
+    errores_r = cortes.validar_rango(desde_r, hasta_r) if desde_r is not None and hasta_r is not None else \
+        ["Elige la fecha de inicio y la de fin (dos clics en el calendario)."]
+    if not elegidas:
+        errores_r.append("Elige al menos una cohorte.")
+    if errores_r:
+        for e_ in errores_r:
+            st.warning(e_, icon=":material/event_busy:")
+    else:
+        dias_r = (hasta_r - desde_r).days + 1
+        st.info(f"**Intervalo exacto:** {cortes.intervalo_texto(desde_r, hasta_r)} · {dias_r} día(s) completo(s). "
+                f"Se generarán **{len(elegidas)}** archivo(s): "
+                + ", ".join(f"*{cortes.nombre_rango(next(c for c in lista if c.titulo == t_), desde_r, hasta_r)}*"
+                            for t_ in elegidas), icon=":material/schedule:")
+        if st.button("Generar reporte por rango", type="primary", icon=":material/date_range:", key="rango_generar"):
+            with st.status("Generando reportes por rango…", expanded=True) as estado_r:
+                try:
+                    res_r = cortes.generar_rango(desde_r, hasta_r, solo=[opciones_coh[t_] for t_ in elegidas],
+                                                 log=st.write, decimales=DECIMALES)
+                except Exception as e:
+                    res_r = [{"archivo": "Reporte por rango", "error": f"{type(e).__name__}: {e}"}]
+                err_r = [r for r in res_r if "error" in r]
+                estado_r.update(label="Listo" if not err_r else f"Terminó con {len(err_r)} error(es)",
+                                state="complete" if not err_r else "error")
+            st.session_state["rango_resultados"] = res_r
+            _registro.clear()
+    for i_, r in enumerate(st.session_state.get("rango_resultados", [])):
+        if "error" in r:
+            st.error(f"{r['archivo']}: {r['error']}", icon=":material/error:")
+            continue
+        st.success(f"**{r['archivo']}** · {r['intervalo']} · {r['personas']} personas · "
+                   f"[Abrir en Drive]({r['url']})", icon=":material/check_circle:")
+        if r.get("xlsx"):
+            st.download_button(f"Descargar Excel · {r['nombre']}", r["xlsx"], f"{r['nombre']}.xlsx", cortes.XLSX,
+                               icon=":material/download:", key=f"rango_xlsx_{i_}")
+        for a in r.get("avisos", []):
+            st.warning(a, icon=":material/warning:")
+        if r.get("revisar"):
+            st.error(f"{r['revisar']} registro(s) que ATENEA no acepta — {r.get('resumen_validacion', '')}. "
+                     "Mira la alerta de arriba.", icon=":material/report:")
 
 _pintar_banner()

@@ -286,3 +286,33 @@ def test_el_corte_no_lleva_control_icp():
             borradas.append(w.title)
     K.quitar_pestana(L(), "Control ICP")
     assert borradas == ["Control ICP"]
+
+
+def test_reporte_por_rango_reglas_y_textos():
+    from tcf10 import cortes as K
+    hoy = pd.Timestamp("2026-12-22")
+    assert K.validar_rango("2026-12-01", "2026-12-21", hoy) == []
+    assert "anterior a la de inicio" in K.validar_rango("2026-12-10", "2026-12-05", hoy)[0]
+    assert "máximo ayer (21/12/2026)" in K.validar_rango("2026-12-01", "2026-12-22", hoy)[0]
+    assert K.intervalo_texto("2026-12-01", "2026-12-21") == (
+        "desde el martes 01/12/2026 a las 00:00 hasta el lunes 21/12/2026 a las 23:59 (hora de Colombia)")
+    c = K.Cohorte("s", "01. DB Formación TCF10 - Cohorte1", None, None)
+    assert K.nombre_rango(c, "2026-12-01", "2026-12-21") == \
+        "Base_Formación_TCF10_Cohorte1_Rango_01-12-2026 00.00_a_21-12-2026 11.59 p.m."
+
+
+def test_avance_por_rango_solo_cuenta_lo_del_intervalo():
+    from tcf10 import sis_sheet as S
+    T = pd.Timestamp
+    t = {"asis_det": pd.DataFrame({"id_sis": [1, 1, 1], "session_id": ["a", "b", "c"],
+                                   "session_date": [T("2026-11-30"), T("2026-12-02"), T("2026-12-22")],
+                                   "attended": [1, 1, 1], "not_attended": [0, 0, 0]}),
+         "prog_det": pd.DataFrame({"id_sis": [1, 1, 1], "component_category": ["resource"] * 3,
+                                   "is_completed": [True] * 3, "course_name": ["C"] * 3, "lesson_name": ["L"] * 3,
+                                   "component_name": ["r1", "r2", "r3"], "pedagogical_time": [3600, 7200, 1800],
+                                   "completed_date": [T("2026-11-29 23:59"), T("2026-12-01 00:00"),
+                                                      T("2026-12-21 23:59")]})}
+    a = S._asistencia_al_corte(t, {1}, T("2026-12-21"), T("2026-12-01"))
+    assert int(a.loc[1, "sesiones_asistidas"]) == 1
+    r = S.recursos(t, [1], T("2026-12-21"), T("2026-12-01"))
+    assert set(r["recurso"]) == {"r2", "r3"}

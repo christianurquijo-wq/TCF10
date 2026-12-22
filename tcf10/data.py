@@ -918,7 +918,8 @@ def _con_caracterizacion(benef: pd.DataFrame, demo: bool = False) -> pd.DataFram
     return b
 
 
-def cargar(corte: pd.Timestamp | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, bool]:
+def cargar(corte: pd.Timestamp | None = None,
+           desde: pd.Timestamp | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, bool]:
     m = modo()
     if m == "demo":
         _exigir_demo_permitido()
@@ -944,7 +945,8 @@ def cargar(corte: pd.Timestamp | None = None) -> tuple[pd.DataFrame, pd.DataFram
         cohortes = limpiar_cohortes(_leer_sheet(cfg.get("pestana_cohortes", "COHORTES")))
     ids = tuple(int(x) for x in benef["id_sis"].dropna().unique() if int(x) > 0)
     avance = limpiar_avance(sis_sheet.avance(_sis_sheet(_esquema_sis()), ids, _horas_por_sesion(),
-                                             float(cfg.get("divisor_time_view", 3600)), corte=corte))
+                                             float(cfg.get("divisor_time_view", 3600)), corte=corte,
+                                             desde=desde))
     benef = _completar_grupo(benef, avance)
     if m == "completo":
         seg = _seguimiento()[0]

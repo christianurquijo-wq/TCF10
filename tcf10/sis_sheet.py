@@ -241,7 +241,8 @@ def hay_recursos(t: dict[str, pd.DataFrame]) -> bool:
     return d is not None and {"component_category", "is_completed", COL_PEDAGOGICO} <= set(d.columns)
 
 
-def recursos(t: dict[str, pd.DataFrame], ids=None, corte: pd.Timestamp | None = None) -> pd.DataFrame:
+def recursos(t: dict[str, pd.DataFrame], ids=None, corte: pd.Timestamp | None = None,
+             desde: pd.Timestamp | None = None) -> pd.DataFrame:
     cols = ["id_sis", "curso", "leccion", "recurso", "fecha", "horas"]
     if not hay_recursos(t):
         return pd.DataFrame(columns=cols)
@@ -251,6 +252,8 @@ def recursos(t: dict[str, pd.DataFrame], ids=None, corte: pd.Timestamp | None = 
         ok &= d["id_sis"].isin(set(int(i) for i in ids))
     if corte is not None:
         ok &= d["completed_date"].isna() | (d["completed_date"].dt.normalize() <= pd.Timestamp(corte).normalize())
+    if desde is not None:
+        ok &= d["completed_date"].notna() & (d["completed_date"].dt.normalize() >= pd.Timestamp(desde).normalize())
     x = d[ok]
     nombre = x["component_name"] if "component_name" in x else x["lesson_name"]
     out = pd.DataFrame({"id_sis": x["id_sis"], "curso": x["course_name"].astype("string"),
@@ -329,10 +332,13 @@ def actualizado(t: dict[str, pd.DataFrame]) -> pd.Timestamp:
     return min(marcas) if marcas else pd.NaT
 
 
-def _asistencia_al_corte(t: dict[str, pd.DataFrame], ids: set, corte: pd.Timestamp) -> pd.DataFrame:
+def _asistencia_al_corte(t: dict[str, pd.DataFrame], ids: set, corte: pd.Timestamp,
+                         desde: pd.Timestamp | None = None) -> pd.DataFrame:
     d = t["asis_det"][t["asis_det"]["id_sis"].isin(ids)].copy()
     fecha = d["session_date"].dt.normalize()
     hasta = fecha <= pd.Timestamp(corte).normalize()
+    if desde is not None:
+        hasta &= fecha >= pd.Timestamp(desde).normalize()
     d["_asistio"] = (d["attended"] > 0) & hasta
     d["_falto"] = (d["not_attended"] > 0) & hasta
     d["_hasta"] = hasta
@@ -343,7 +349,7 @@ def _asistencia_al_corte(t: dict[str, pd.DataFrame], ids: set, corte: pd.Timesta
 
 
 def avance(t: dict[str, pd.DataFrame], ids, horas_sesion: float, divisor_tiempo: float,
-           corte: pd.Timestamp | None = None) -> pd.DataFrame:
+           corte: pd.Timestamp | None = None, desde: pd.Timestamp | None = None) -> pd.DataFrame:
     ids = set(int(i) for i in ids)
     ar = t["asis_res"][t["asis_res"]["id_sis"].isin(ids)]
     if corte is None:
@@ -353,14 +359,16 @@ def avance(t: dict[str, pd.DataFrame], ids, horas_sesion: float, divisor_tiempo:
                                         sesiones_totales=("total_sessions", "sum"),
                                         ultima_asistencia=("last_attendance_date", "max"))
     else:
-        asis = _asistencia_al_corte(t, ids, corte)
+        asis = _asistencia_al_corte(t, ids, corte, desde)
     grupo = (ar.sort_values("total_sessions", ascending=False).dropna(subset=["group_name"])
                .drop_duplicates("id_sis").set_index("id_sis")["group_name"].rename("grupo_sis"))
     if corte is not None and hay_recursos(t):
-        asinc = recursos(t, ids, corte).groupby("id_sis")["horas"].sum().rename("horas_asinc")
+        asinc = recursos(t, ids, corte, desde).groupby("id_sis")["horas"].sum().rename("horas_asinc")
     else:
         asinc = horas_plataforma(t, ids, divisor_tiempo)
     det = t["prog_det"][t["prog_det"]["id_sis"].isin(ids)]
+    if desde is not None:
+        det = det[det["completed_date"] >= pd.Timestamp(desde).normalize()]
     lg = t["login"][t["login"]["id_sis"].isin(ids)]
     if corte is not None:
         lim = pd.Timestamp(corte).normalize() + pd.Timedelta(days=1)

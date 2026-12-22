@@ -142,11 +142,12 @@ def completar_fechas(inicio: pd.Series, fin: pd.Series, id_sis: pd.Series, coh_i
     return ini, fi, origen
 
 
-def datos_app(hoy: pd.Timestamp | None = None, al_corte: bool = False) -> pd.DataFrame:
+def datos_app(hoy: pd.Timestamp | None = None, al_corte: bool = False,
+              desde: pd.Timestamp | None = None) -> pd.DataFrame:
     from tcf10 import data, metrics
     from tcf10.ui import hoy_real
     hoy = hoy or hoy_real()
-    benef, avance, cohortes, _ = data.cargar(hoy if al_corte else None)
+    benef, avance, cohortes, _ = data.cargar(hoy if al_corte else None, desde=desde if al_corte else None)
     df = metrics.preparar(benef, avance, cohortes, hoy)
     if "huella" not in df:
         raise RuntimeError("La app está en modo demostración o sin la base de Formalización: no hay documentos para "
