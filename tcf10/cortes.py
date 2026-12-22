@@ -343,7 +343,8 @@ def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, 
     from tcf10 import validacion as V
     V.registrar([V.entrada(periodicidad.capitalize(), c.sheet_id, f"{c.titulo} · {nombre}", problemas,
                            corte=f"{corte:%Y-%m-%d}", url=copia.get("webViewLink", ""), personas=res["personas"],
-                           generales=generales)], sesion=sesion, log=log)
+                           generales=generales, file_id=copia["id"], version=VERSION_CORTE)],
+               sesion=sesion, log=log)
     if problemas or generales:
         log(f"  REVISAR {nombre}: {V.resumen(problemas)}" + (f" · {' '.join(generales)}" if generales else ""))
     return {"archivo": c.titulo, "corte": f"{corte:%Y-%m-%d}", "periodicidad": periodicidad, "estado": "generado",

@@ -35,11 +35,10 @@ def _vacio(v) -> bool:
 
 
 def _es_numero(v) -> bool:
-    try:
-        float(str(v).replace(",", "."))
+    if isinstance(v, (int, float)) and not pd.isna(v):
         return True
-    except (TypeError, ValueError):
-        return False
+    from tcf10 import db_formacion as D
+    return D._icp_hoja(v) is not None
 
 
 def problemas_fila(vals: dict, id_sis, en_base: bool, autorizados: set[str], plano) -> list[str]:
@@ -62,6 +61,74 @@ def problemas_fila(vals: dict, id_sis, en_base: bool, autorizados: set[str], pla
         elif k == "icp" and not _es_numero(v):
             out.append(f"ICP no numérico: «{v}»")
     return out
+
+
+def _celda(fila: list, j) -> str:
+    return str(fila[j]).strip() if j is not None and j < len(fila) else ""
+
+
+ID_MOTIVOS = ("Sin ID SIS", "No está en la base")
+
+
+def validar_hoja(valores: list[list[str]], previos: list[dict] | None = None) -> list[dict]:
+    from tcf10 import db_formacion as D
+    t = D._fila_titulos(valores)
+    titulos = {D._plano(c): j for j, c in enumerate(valores[t])}
+    cols = {k: titulos.get(D._plano(v)) for k, v in {**D.COLUMNAS, **D.COLUMNAS_ESTADO}.items()}
+    autorizados = {D._plano(e) for e in estados_autorizados()}
+    prev = {str(p.get("documento")): p for p in (previos or [])}
+    out = []
+    for k, fila in enumerate(valores[t + 1:]):
+        doc = _celda(fila, cols.get("documento"))
+        if not doc:
+            continue
+        vals = {c: _celda(fila, j) for c, j in cols.items() if c in CAMPOS and j is not None}
+        p = problemas_fila(vals, 1, True, autorizados, D._plano)
+        antes = prev.get(doc) or {}
+        ids = [m for m in str(antes.get("problemas", "")).split("; ") if m.startswith(ID_MOTIVOS)]
+        if ids or p:
+            out.append({"documento": doc, "fila": t + 2 + k, "id_sis": antes.get("id_sis"),
+                        "estado": vals.get("estado", ""), "inicio": vals.get("inicio", ""),
+                        "fin": vals.get("fin", ""), "problemas": "; ".join(ids + p)})
+    return out
+
+
+def _id_archivo(e: dict) -> str:
+    import re
+    if e.get("file_id"):
+        return e["file_id"]
+    m = re.search(r"/d/([A-Za-z0-9_-]+)", str(e.get("url", "")))
+    return m.group(1) if m else e.get("sheet_id", "")
+
+
+def vigente(e: dict, hechos: dict | None) -> str:
+    if e.get("tipo") == "Base" or hechos is None:
+        return "vigente"
+    from tcf10 import cortes
+    actual = hechos.get((e.get("sheet_id"), str(e.get("tipo", "")).lower(), e.get("corte")))
+    if not actual or actual.get("id") != _id_archivo(e):
+        return "reemplazado"
+    return "vigente" if cortes.al_dia(actual) else "version_anterior"
+
+
+def revalidar(entradas: list[dict], log=print) -> list[dict]:
+    from tcf10 import cortes
+    from tcf10 import db_formacion as D
+    gc, sesion = cortes.conexiones()
+    nuevas = []
+    for e in entradas:
+        try:
+            ws = D.hoja_seguimiento(gc.open_by_key(_id_archivo(e)))
+            problemas = validar_hoja(ws.get_all_values(), e.get("problemas"))
+        except Exception as ex:
+            log(f"No pude revisar {e.get('archivo')}: {type(ex).__name__}: {str(ex)[:150]}")
+            continue
+        n = dict(e, problemas=problemas[:MAX_FILAS], total=len(problemas), generales=[],
+                 resumen=resumen(problemas), revisado=pd.Timestamp.now(tz=cortes.TZ).strftime("%Y-%m-%d %H:%M"))
+        nuevas.append(n)
+        log(f"{e.get('archivo')}: {resumen(problemas)}")
+    registrar(nuevas, sesion=sesion, log=log)
+    return nuevas
 
 
 def resumen(problemas: list[dict]) -> str:
@@ -138,10 +205,11 @@ def registrar(entradas: list[dict], sesion=None, log=print) -> None:
 
 
 def entrada(tipo: str, sheet_id: str, archivo: str, problemas: list[dict], corte: str = "", url: str = "",
-            personas: int = 0, generales: list[str] | None = None) -> dict:
+            personas: int = 0, generales: list[str] | None = None, file_id: str = "", version: str = "") -> dict:
     from tcf10 import cortes
     return {"clave": clave(tipo, sheet_id, corte), "tipo": tipo, "sheet_id": sheet_id, "archivo": archivo,
             "corte": corte, "url": url or f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit",
+            "file_id": file_id or sheet_id, "version": version,
             "generado": pd.Timestamp.now(tz=cortes.TZ).strftime("%Y-%m-%d %H:%M"), "personas": int(personas),
             "total": len(problemas) + len(generales or []), "generales": list(generales or []),
             "problemas": problemas[:MAX_FILAS], "resumen": resumen(problemas)}

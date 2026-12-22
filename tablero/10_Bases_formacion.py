@@ -22,12 +22,20 @@ def _pintar_banner() -> None:
             st.warning(f"No pude leer la validación de los reportes: {type(e).__name__}: {str(e)[:200]}",
                        icon=":material/warning:")
             return
-        malos = sorted((e for e in reg.values() if e.get("total")),
+        hechos_ = globals().get("hechos")
+        estados = {k: validacion.vigente(e, hechos_) for k, e in reg.items()}
+        viejos = [e for k, e in reg.items() if e.get("total") and estados[k] == "version_anterior"]
+        malos = sorted((e for k, e in reg.items() if e.get("total") and estados[k] == "vigente"),
                        key=lambda e: (e.get("corte") or "9999", e.get("generado", "")), reverse=True)
+        if viejos:
+            st.info(f"{len(viejos)} corte(s) con alertas son copias de una versión anterior del cálculo: se rehacen "
+                    "en la próxima corrida (o con «Generar cortes faltantes») y se validan de nuevo.",
+                    icon=":material/update:")
         if not malos:
-            if reg:
-                ultima = max(e.get("generado", "") for e in reg.values())
-                st.success(f"Validación ATENEA al día: los {len(reg)} reportes revisados tienen estados autorizados y "
+            vig = [e for k, e in reg.items() if estados[k] == "vigente"]
+            if vig:
+                ultima = max(e.get("revisado") or e.get("generado", "") for e in vig)
+                st.success(f"Validación ATENEA al día: los {len(vig)} reportes vigentes tienen estados autorizados y "
                            f"campos completos (última revisión {ultima}).", icon=":material/verified:")
             return
         personas = {p.get("documento") for e in malos for p in e.get("problemas", [])}
@@ -38,34 +46,30 @@ def _pintar_banner() -> None:
         for e in malos[:20]:
             fecha = f" {pd.Timestamp(e['corte']):%d/%m/%Y}" if e.get("corte") else ""
             extra = f" · {' '.join(e['generales'])}" if e.get("generales") else ""
-            lineas.append(f"- **{e['tipo']}{fecha}** · [{e['archivo']}]({e['url']}) — {e['resumen']}{extra}")
+            cuando = f" · revisado {e['revisado']}" if e.get("revisado") else f" · generado {e.get('generado', '')}"
+            lineas.append(f"- **{e['tipo']}{fecha}** · [{e['archivo']}]({e['url']}) — {e['resumen']}{extra}{cuando}")
         if len(malos) > 20:
             lineas.append(f"- … y {len(malos) - 20} reporte(s) más (ver el detalle).")
         st.markdown("\n".join(lineas))
         filas = [{"Reporte": e["tipo"], "Corte": e.get("corte") or "Base viva", "Archivo": e["archivo"],
                   "Documento": p.get("documento"), "ID SIS": p.get("id_sis"), "Fila": p.get("fila"),
-                  "Estado escrito": p.get("estado"), "Qué revisar": p.get("problemas"), "Abrir": e["url"]}
+                  "Estado escrito": p.get("estado"), "Inicio escrito": p.get("inicio", ""),
+                  "Fin escrito": p.get("fin", ""), "Qué revisar": p.get("problemas"), "Abrir": e["url"]}
                  for e in malos for p in e.get("problemas", [])]
         if filas:
             with st.expander(f"Detalle por persona ({len(filas)} filas)", icon=":material/person_search:"):
                 st.dataframe(pd.DataFrame(filas), hide_index=True, width="stretch",
                              column_config={"ID SIS": st.column_config.NumberColumn(format="%d"),
                                             "Abrir": st.column_config.LinkColumn(display_text="Abrir archivo")})
+        if st.button("Revisar otra vez los archivos marcados", icon=":material/fact_check:", key="val_revisar",
+                     help="Abre cada archivo marcado y vuelve a validar lo que tiene escrito (estado, ICP, grupo, "
+                          "fechas, horas). Si ya está bien, sale de la alerta."):
+            with st.status("Revisando los archivos…", expanded=True):
+                validacion.revalidar(malos, log=st.write)
+            _registro.clear()
+            st.rerun()
 
-st.markdown(f"""
-Escribe en la pestaña **Seg.Formación** de cada archivo, por documento:
-**GRUPO DE FORMACIÓN**, **FECHA_INICIO_FORMACIÓN**, **FECHA_FIN_FORMACIÓN**, **SÍNCRONO (35%)** y
-**ASÍNCRONO (65%)** en horas completadas, **PORCENTAJE_AVANCE_FORMACIÓN** (horas completadas ÷ 90 h),
-**ICP** y **ESTADO_ESTUDIANTE** (los del tablero: horas ÷ línea base del curso y nivel a la fecha, y los estados
-del «Esquema TCF10»), la **semana** de la cohorte en N3 y, para quien está en **Abandono** o **Retiro** en el
-seguimiento interno,
-**FECHA ABANDONO FORMACIÓN**, **RAZÓN DEL ABANDONO** y **LINK REPOSITORIO EVIDENCIA** (con hipervínculo, desde
-«Fecha deserción», «Motivo desercion» y «Coherencia del motivo»). En los cortes solo aparecen los abandonos con fecha
-en o antes del día del corte; sin abandono a esa fecha queda «N.A.». Quien no cruza con el SIS queda en blanco
-con 0 h y aparece en la pestaña «{db_formacion.PESTANA_CONTROL}».
 
-Se actualiza solo de lunes a sábado a las 7:05 a. m. y el domingo a las 11:59 p. m.; usa este botón si necesitas los datos de este momento.
-""")
 try:
     ids = db_formacion.ids_archivos()
 except ajustes.FaltaAjuste:

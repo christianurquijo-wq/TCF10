@@ -356,7 +356,8 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
         if p_fila:
             problemas.append({"documento": str(doc).strip(), "fila": fila_hoja,
                               "id_sis": None if _vacio(id_fila) else int(float(id_fila)),
-                              "estado": _texto(vals.get("estado")), "problemas": "; ".join(p_fila)})
+                              "estado": _texto(vals.get("estado")), "inicio": _texto(vals.get("inicio")),
+                              "fin": _texto(vals.get("fin")), "problemas": "; ".join(p_fila)})
         if hay_soporte:
             soporte[-1]["icp_nuevo"] = vals.get("icp", "")
             soporte[-1]["estado"] = vals.get("estado", "")

@@ -81,3 +81,26 @@ def test_registro_en_drive_reemplaza_la_entrada(monkeypatch):
     assert V.leer(s)[malo["clave"]]["total"] == 1
     V.registrar([V.entrada("Semanal", "abc", "C2", [], corte="2026-12-21")], sesion=s, log=lambda *_: None)
     assert V.leer(s)[malo["clave"]]["total"] == 0
+
+
+def test_revalidar_lo_escrito_en_la_hoja():
+    ws = HojaAbandono()
+    for f, fila in enumerate(ws.valores[7:10]):
+        fila[13:21] = ["M01", "2026-11-10", "2026-12-29", "12,5", "33", "50%", "81,23%", "En Formación"]
+    ws.valores[9][14] = ""
+    previos = [{"documento": "999", "id_sis": None, "problemas": "No está en la base del tablero; FECHA_INICIO_FORMACIÓN vacío"},
+               {"documento": "1000000003", "id_sis": 5, "problemas": "FECHA_FIN_FORMACIÓN vacío"}]
+    out = {p["documento"]: p for p in V.validar_hoja(ws.get_all_values(), previos)}
+    assert "1000000003" not in out and "1000000004" not in out
+    assert out["999"]["problemas"] == "No está en la base del tablero; FECHA_INICIO_FORMACIÓN vacío"
+
+
+def test_alerta_de_copia_reemplazada_se_ignora():
+    from tcf10 import cortes
+    e = {"tipo": "Diario", "sheet_id": "S", "corte": "2026-12-20", "url": "https://docs.google.com/spreadsheets/d/VIEJA/edit"}
+    actual = {"id": "NUEVA", "appProperties": {"tcf10_version": cortes.VERSION_CORTE}}
+    assert V.vigente(e, {("S", "diario", "2026-12-20"): actual}) == "reemplazado"
+    assert V.vigente({**e, "file_id": "NUEVA"}, {("S", "diario", "2026-12-20"): actual}) == "vigente"
+    vieja = {"id": "VIEJA", "appProperties": {"tcf10_version": "otra"}}
+    assert V.vigente(e, {("S", "diario", "2026-12-20"): vieja}) == "version_anterior"
+    assert V.vigente({"tipo": "Base"}, {}) == "vigente"
