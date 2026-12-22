@@ -278,3 +278,36 @@ def test_fechas_vacias_toman_grupo_eliminado_o_cohorte():
     assert (i["b"], f["b"], o["b"]) == (T("2026-11-11"), T("2026-12-29"), "Grupo eliminado")
     assert (i["c"], f["c"], o["c"]) == (T("2026-11-10"), T("2026-12-30"), "Cohorte")
     assert (i["d"], f["d"], o["d"]) == (T("2026-11-10"), T("2026-12-30"), "Cohorte")
+
+
+def test_icp_con_dos_decimales_mas():
+    ws = HojaAbandono()
+    app = _app_abandono()
+    app["ab_fecha"], app["ab_razon"], app["ab_enlaces"] = [pd.NaT, pd.NaT], [None, None], [[], []]
+    app["icp"] = [0.81234567, 0.0512344]
+    app["estado_db"] = ["En Formación", "Riesgo Deserción Alto"]
+    D.escribir_seguimiento(ws, app, pd.Timestamp("2026-11-22"))
+    assert ws.escrito["N8"][0][-2] == 0.812346 and ws.escrito["N8"][1][-2] == 0.051234
+    assert D.patron_icp("0.00%") == "0.0000%" and D.patron_icp(D.patron_icp("0.00%")) == "0.0000%"
+    assert D.patron_icp("0.0000") == "0.000000" and D.patron_icp("") == "0.0000%"
+
+
+def test_formato_icp_pide_y_aplica_el_patron():
+    pedidos = []
+
+    class Libro:
+        def fetch_sheet_metadata(self, params):
+            return {"sheets": [{"data": [{"rowData": [{"values": [{"userEnteredFormat": {
+                "numberFormat": {"type": "PERCENT", "pattern": "0.00%"}}}]}]}]}]}
+
+        def batch_update(self, body):
+            pedidos.extend(body["requests"])
+
+    class Ws:
+        title, id, spreadsheet = "Seg", 7, Libro()
+
+    assert D.formato_icp(Ws(), 19, 8, 900) == "0.0000%"
+    r = pedidos[0]["repeatCell"]
+    assert r["range"] == {"sheetId": 7, "startRowIndex": 7, "endRowIndex": 900, "startColumnIndex": 19,
+                          "endColumnIndex": 20}
+    assert r["cell"]["userEnteredFormat"]["numberFormat"] == {"type": "PERCENT", "pattern": "0.0000%"}

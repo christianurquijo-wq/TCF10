@@ -25,6 +25,7 @@ ESCRIBE = ["grupo", "inicio", "fin", "sinc", "asinc", "pct"]
 COLUMNAS_ESTADO = {"icp": "ICP", "estado": "ESTADO_ESTUDIANTE"}
 ESTADO_DB = {C.RIESGO_BAJO: "En Riesgo Deserción Bajo", C.RIESGO_ALTO: "En Riesgo Deserción Alto"}
 NO_APLICA = "N.A."
+DECIMALES_ICP = 6
 COLUMNAS_ABANDONO = {
     "ab_fecha": "FECHA ABANDONO FORMACIÓN",
     "ab_razon": "RAZÓN DEL ABANDONO",
@@ -337,7 +338,7 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
                     "inicio": r["inicio"].strftime("%Y-%m-%d") if pd.notna(r["inicio"]) else "",
                     "fin": r["fin"].strftime("%Y-%m-%d") if pd.notna(r["fin"]) else "",
                     "sinc": _numero(r["sinc"], 2), "asinc": _numero(r["asinc"], 2), "pct": _numero(r["pct"], 4),
-                    "icp": "" if "icp" not in r or _vacio(r["icp"]) else round(float(r["icp"]), 4),
+                    "icp": "" if "icp" not in r or _vacio(r["icp"]) else round(float(r["icp"]), DECIMALES_ICP),
                     "estado": ESTADO_DB.get(_texto(r.get("estado_db")), _texto(r.get("estado_db"))) or NO_APLICA}
             if not vals["grupo"]:
                 origen = _texto(r.get("origen_fechas")) if "origen_fechas" in r else ""
@@ -380,6 +381,11 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
     for i in range(0, len(datos_ab), 3000):
         ws.batch_update(datos_ab[i:i + 3000], value_input_option="USER_ENTERED")
     ws.update(range_name="N3", values=[[semana]], value_input_option="USER_ENTERED")
+    if "icp" in esc and filas and hasattr(getattr(ws, "spreadsheet", None), "fetch_sheet_metadata"):
+        try:
+            formato_icp(ws, col["icp"], t + 2, t + 1 + len(filas))
+        except Exception as e:
+            avisos.append(f"No pude ajustar el formato de la columna ICP: {type(e).__name__}: {str(e)[:120]}")
     if operador:
         j = titulos.get(_plano(COLUMNA_OPERADOR))
         if j is None:
@@ -398,6 +404,41 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
             "_sin_cruce": sin_cruce, "_enlaces": enlaces, "_validacion": problemas, "_generales": generales,
             "_icp": {"cohorte": int(pd.Series(cohortes_n).mode().iloc[0]) if cohortes_n else None,
                      "semana": semana, "cambios": cambios_icp, "personas": soporte}}
+
+
+def patron_icp(previo: str) -> str:
+    import re
+    p = str(previo or "").strip()
+    pct = DECIMALES_ICP - 2
+    if not p or p.upper() == "GENERAL":
+        return "0." + "0" * pct + "%"
+    n = pct if "%" in p else DECIMALES_ICP
+    base = re.sub(r"0\.0+", "0", p)
+    return re.sub(r"0(?!.*0)", "0." + "0" * n, base, count=1)
+
+
+def formato_icp(ws, j: int, fila_ini: int, fila_fin: int) -> str:
+    rango = f"'{ws.title}'!{_a1(fila_ini, j)}"
+    meta = ws.spreadsheet.fetch_sheet_metadata(params={
+        "ranges": rango, "includeGridData": "true",
+        "fields": "sheets(data(rowData(values(userEnteredFormat(numberFormat)))))"})
+    try:
+        nf = meta["sheets"][0]["data"][0]["rowData"][0]["values"][0]["userEnteredFormat"]["numberFormat"]
+    except (KeyError, IndexError):
+        nf = {}
+    patron = patron_icp(nf.get("pattern", ""))
+    tipo = "PERCENT" if "%" in patron else "NUMBER"
+    ws.spreadsheet.batch_update({"requests": [{"repeatCell": {
+        "range": {"sheetId": ws.id, "startRowIndex": fila_ini - 1, "endRowIndex": fila_fin,
+                  "startColumnIndex": j, "endColumnIndex": j + 1},
+        "cell": {"userEnteredFormat": {"numberFormat": {"type": tipo, "pattern": patron}}},
+        "fields": "userEnteredFormat.numberFormat"}}]})
+    return patron
+
+
+def _a1(fila: int, j: int) -> str:
+    from gspread.utils import rowcol_to_a1
+    return rowcol_to_a1(fila, j + 1)
 
 
 def enlazar(ws, enlaces: list[tuple[int, int, list[str]]]) -> None:
