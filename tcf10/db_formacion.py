@@ -25,7 +25,28 @@ ESCRIBE = ["grupo", "inicio", "fin", "sinc", "asinc", "pct"]
 COLUMNAS_ESTADO = {"icp": "ICP", "estado": "ESTADO_ESTUDIANTE"}
 ESTADO_DB = {C.RIESGO_BAJO: "En Riesgo Deserción Bajo", C.RIESGO_ALTO: "En Riesgo Deserción Alto"}
 NO_APLICA = "N.A."
-DECIMALES_ICP = 6
+DECIMALES_PCT_DEFECTO = 4
+OPCIONES_DECIMALES = list(range(0, 7))
+
+
+def decimales_icp(elegidos: int | None = None) -> int:
+    if elegidos is not None:
+        return max(0, min(6, int(elegidos)))
+    try:
+        from tcf10 import validacion
+        v = validacion.leer_config().get("icp_decimales")
+        if v is not None:
+            return max(0, min(6, int(v)))
+    except Exception:
+        pass
+    try:
+        from tcf10 import ajustes
+        v = ajustes.valor("TCF10_ICP_DECIMALES")
+        if v:
+            return max(0, min(6, int(v)))
+    except Exception:
+        pass
+    return DECIMALES_PCT_DEFECTO
 COLUMNAS_ABANDONO = {
     "ab_fecha": "FECHA ABANDONO FORMACIÓN",
     "ab_razon": "RAZÓN DEL ABANDONO",
@@ -217,11 +238,12 @@ def documentos(ws) -> pd.Series:
     return huella(docs).dropna()
 
 
-def actualizar_libro(gc, sheet_id: str, app: pd.DataFrame, hoy: pd.Timestamp, log=print) -> dict:
+def actualizar_libro(gc, sheet_id: str, app: pd.DataFrame, hoy: pd.Timestamp, log=print,
+                     decimales: int | None = None) -> dict:
     libro = gc.open_by_key(sheet_id)
     ws = hoja_seguimiento(libro)
     quitar_columnas_viejas(ws)
-    res = escribir_seguimiento(ws, app, hoy)
+    res = escribir_seguimiento(ws, app, hoy, decimales=decimales)
     sin_cruce = res.pop("_sin_cruce")
     enlazar(ws, res.pop("_enlaces"))
     _control(libro, sin_cruce, hoy)
@@ -242,7 +264,7 @@ def actualizar_libro(gc, sheet_id: str, app: pd.DataFrame, hoy: pd.Timestamp, lo
 
 
 def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
-                         fin_semana8: pd.Timestamp | None = None) -> dict:
+                         fin_semana8: pd.Timestamp | None = None, decimales: int | None = None) -> dict:
     from gspread.utils import rowcol_to_a1
     from tcf10.base_atenea import huella
     valores = ws.get_all_values()
@@ -270,6 +292,7 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
     icp_previo = [filas_k[col_est["icp"]] if col_est["icp"] is not None and col_est["icp"] < len(filas_k) else ""
                   for filas_k in valores[t + 1:]]
     hay_soporte = "semana_plan" in app
+    dec_pct = decimales_icp(decimales)
     from tcf10 import validacion as V
     autorizados = {_plano(e) for e in V.estados_autorizados()}
     problemas, generales = [], []
@@ -338,7 +361,7 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
                     "inicio": r["inicio"].strftime("%Y-%m-%d") if pd.notna(r["inicio"]) else "",
                     "fin": r["fin"].strftime("%Y-%m-%d") if pd.notna(r["fin"]) else "",
                     "sinc": _numero(r["sinc"], 2), "asinc": _numero(r["asinc"], 2), "pct": _numero(r["pct"], 4),
-                    "icp": "" if "icp" not in r or _vacio(r["icp"]) else round(float(r["icp"]), DECIMALES_ICP),
+                    "icp": "" if "icp" not in r or _vacio(r["icp"]) else round(float(r["icp"]), dec_pct + 2),
                     "estado": ESTADO_DB.get(_texto(r.get("estado_db")), _texto(r.get("estado_db"))) or NO_APLICA}
             if not vals["grupo"]:
                 origen = _texto(r.get("origen_fechas")) if "origen_fechas" in r else ""
@@ -383,7 +406,7 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
     ws.update(range_name="N3", values=[[semana]], value_input_option="USER_ENTERED")
     if "icp" in esc and filas and hasattr(getattr(ws, "spreadsheet", None), "fetch_sheet_metadata"):
         try:
-            formato_icp(ws, col["icp"], t + 2, t + 1 + len(filas))
+            formato_icp(ws, col["icp"], t + 2, t + 1 + len(filas), dec_pct)
         except Exception as e:
             avisos.append(f"No pude ajustar el formato de la columna ICP: {type(e).__name__}: {str(e)[:120]}")
     if operador:
@@ -406,18 +429,17 @@ def escribir_seguimiento(ws, app: pd.DataFrame, hoy: pd.Timestamp,
                      "semana": semana, "cambios": cambios_icp, "personas": soporte}}
 
 
-def patron_icp(previo: str) -> str:
+def patron_icp(previo: str, decimales: int = DECIMALES_PCT_DEFECTO) -> str:
     import re
     p = str(previo or "").strip()
-    pct = DECIMALES_ICP - 2
     if not p or p.upper() == "GENERAL":
-        return "0." + "0" * pct + "%"
-    n = pct if "%" in p else DECIMALES_ICP
+        p = "0%"
+    n = decimales if "%" in p else decimales + 2
     base = re.sub(r"0\.0+", "0", p)
-    return re.sub(r"0(?!.*0)", "0." + "0" * n, base, count=1)
+    return re.sub(r"0(?!.*0)", "0" + ("." + "0" * n if n else ""), base, count=1)
 
 
-def formato_icp(ws, j: int, fila_ini: int, fila_fin: int) -> str:
+def formato_icp(ws, j: int, fila_ini: int, fila_fin: int, decimales: int = DECIMALES_PCT_DEFECTO) -> str:
     rango = f"'{ws.title}'!{_a1(fila_ini, j)}"
     meta = ws.spreadsheet.fetch_sheet_metadata(params={
         "ranges": rango, "includeGridData": "true",
@@ -426,7 +448,7 @@ def formato_icp(ws, j: int, fila_ini: int, fila_fin: int) -> str:
         nf = meta["sheets"][0]["data"][0]["rowData"][0]["values"][0]["userEnteredFormat"]["numberFormat"]
     except (KeyError, IndexError):
         nf = {}
-    patron = patron_icp(nf.get("pattern", ""))
+    patron = patron_icp(nf.get("pattern", ""), decimales)
     tipo = "PERCENT" if "%" in patron else "NUMBER"
     ws.spreadsheet.batch_update({"requests": [{"repeatCell": {
         "range": {"sheetId": ws.id, "startRowIndex": fila_ini - 1, "endRowIndex": fila_fin,
@@ -554,17 +576,19 @@ def control_icp(libro, info: dict, hoy: pd.Timestamp) -> None:
     ws.update(range_name="A1", values=filas, value_input_option="RAW")
 
 
-def actualizar_todo(hoy: pd.Timestamp | None = None, log=print) -> list[dict]:
+def actualizar_todo(hoy: pd.Timestamp | None = None, log=print, decimales: int | None = None) -> list[dict]:
     import gspread
     from tcf10 import data
     from tcf10.ui import hoy_real
     hoy = hoy or hoy_real()
     app = datos_app(hoy)
     gc = gspread.authorize(data._credenciales(["https://www.googleapis.com/auth/spreadsheets"]))
+    dec = decimales_icp(decimales)
+    log(f"ICP con {dec} decimales en el porcentaje.")
     resultados = []
     for sid in ids_archivos():
         try:
-            resultados.append(actualizar_libro(gc, sid, app, hoy, log))
+            resultados.append(actualizar_libro(gc, sid, app, hoy, log, decimales=dec))
         except Exception as e:
             msg = f"{type(e).__name__}: {str(e)[:300]}"
             if "403" in msg or "PERMISSION" in msg.upper():

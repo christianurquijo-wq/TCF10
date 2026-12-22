@@ -96,6 +96,9 @@ REGISTRO: tuple[Var, ...] = (
         "sobre el nombre del curso, sin distinguir mayúsculas). Dic-2026: los de Certificación Industria (se "
         "miden aparte en su propia página) y los de Prueba Técnica", "tcf10", "cursos_excluidos",
         defecto=r"certificaci[oó]n\s*(de\s*)?industria|prueba\s+t[eé]cnica"),
+    Var("TCF10_ICP_DECIMALES", G5, "Decimales del porcentaje del ICP en la DB Formación y los cortes (0 a 6). Lo que se "
+        "elija en «Bases de formación» manda sobre este valor", "db_formacion", "icp_decimales", vista="interna",
+        defecto="4"),
     Var("TCF10_ESTADOS_ATENEA", G5, "Estados de formación autorizados por ATENEA (ESTADO_ESTUDIANTE), separados por "
         "coma. Todo reporte con otro estado o con campos clave vacíos se marca en el banner de «Bases de formación»",
         "db_formacion", "estados_atenea", vista="interna",

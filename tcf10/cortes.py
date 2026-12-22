@@ -314,7 +314,7 @@ def quitar_pestana(libro, nombre: str) -> None:
 
 
 def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, carpeta: str, log=print,
-                periodicidad: str = "semanal") -> dict:
+                periodicidad: str = "semanal", decimales: int | None = None) -> dict:
     marca = pd.Timestamp.now(tz=TZ).strftime("%Y-%m-%d %H:%M")
     nombre = nombre_corte(c, corte, periodicidad)
     props = {"tcf10_tipo": TIPO, "tcf10_origen": c.sheet_id, "tcf10_corte": f"{corte:%Y-%m-%d}",
@@ -327,7 +327,7 @@ def generar_uno(gc, sesion, c: Cohorte, corte: pd.Timestamp, app: pd.DataFrame, 
         libro = gc.open_by_key(copia["id"])
         ws = D.hoja_seguimiento(libro)
         D.quitar_columnas_viejas(ws)
-        res = D.escribir_seguimiento(ws, app, corte, fin_semana8=c.fin_semana8)
+        res = D.escribir_seguimiento(ws, app, corte, fin_semana8=c.fin_semana8, decimales=decimales)
         D._control(libro, res.pop("_sin_cruce"), corte, titulo=f"{que} · generado {marca}")
         problemas, generales = res.pop("_validacion", []), res.pop("_generales", [])
         res.pop("_icp", None)
@@ -394,7 +394,8 @@ def plan(lista: list[Cohorte], hechos: dict, tipos=None, fecha=None, forzar: boo
 
 
 def generar(fecha=None, forzar: bool = False, solo: list[str] | None = None, hasta=None, log=print,
-            tipos=None, maximo: int | None = None, rehacer_viejos: bool = True) -> list[dict]:
+            tipos=None, maximo: int | None = None, rehacer_viejos: bool = True,
+            decimales: int | None = None) -> list[dict]:
     from tcf10 import data
     carpeta = carpeta_cortes()
     if not carpeta:
@@ -413,6 +414,9 @@ def generar(fecha=None, forzar: bool = False, solo: list[str] | None = None, has
     lista = cohortes(gc, hasta, log)
     renombrar(sesion, lista, hechos, log)
     pendientes, resultados = plan(lista, hechos, tipos, fecha, forzar, solo, rehacer_viejos)
+    dec = D.decimales_icp(decimales)
+    if pendientes:
+        log(f"ICP con {dec} decimales en el porcentaje.")
     hechas = 0
     total = sum(len(v) for v in pendientes.values())
     for f in sorted(pendientes, reverse=True):
@@ -433,7 +437,7 @@ def generar(fecha=None, forzar: bool = False, solo: list[str] | None = None, has
             previo = hechos.get((c.sheet_id, per, f"{f:%Y-%m-%d}"))
             hechas += 1
             try:
-                r = generar_uno(gc, sesion, c, f, app, subs.get(per, carpeta), log, per)
+                r = generar_uno(gc, sesion, c, f, app, subs.get(per, carpeta), log, per, decimales=dec)
                 if previo:
                     _papelera(sesion, previo["id"])
                     r["estado"] = "reemplazado"

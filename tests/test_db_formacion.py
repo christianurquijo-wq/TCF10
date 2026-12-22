@@ -311,3 +311,15 @@ def test_formato_icp_pide_y_aplica_el_patron():
     assert r["range"] == {"sheetId": 7, "startRowIndex": 7, "endRowIndex": 900, "startColumnIndex": 19,
                           "endColumnIndex": 20}
     assert r["cell"]["userEnteredFormat"]["numberFormat"] == {"type": "PERCENT", "pattern": "0.0000%"}
+
+
+def test_decimales_del_icp_elegibles():
+    ws = HojaAbandono()
+    app = _app_abandono()
+    app["ab_fecha"], app["ab_razon"], app["ab_enlaces"] = [pd.NaT, pd.NaT], [None, None], [[], []]
+    app["icp"] = [0.81234567, 0.0512344]
+    app["estado_db"] = ["En Formación", "Riesgo Deserción Alto"]
+    D.escribir_seguimiento(ws, app, pd.Timestamp("2026-11-22"), decimales=2)
+    assert ws.escrito["N8"][0][-2] == 0.8123
+    assert D.decimales_icp(9) == 6 and D.decimales_icp(-1) == 0 and D.decimales_icp(3) == 3
+    assert D.patron_icp("0.0000%", 2) == "0.00%" and D.patron_icp("0.00%", 0) == "0%"

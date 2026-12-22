@@ -154,7 +154,7 @@ def _buscar(sesion, carpeta: str) -> str | None:
     return f[0]["id"] if f else None
 
 
-def leer(sesion=None) -> dict:
+def _leer_todo(sesion=None) -> dict:
     from tcf10 import cortes
     carpeta = cortes.carpeta_cortes()
     if not carpeta:
@@ -166,7 +166,51 @@ def leer(sesion=None) -> dict:
     r = sesion.get(f"{cortes.DRIVE}/{fid}", params={"alt": "media", "supportsAllDrives": "true"}, timeout=60)
     if r.status_code >= 400 or not r.text.strip():
         return {}
-    return json.loads(r.text).get("reportes", {})
+    return json.loads(r.text)
+
+
+def leer(sesion=None) -> dict:
+    return _leer_todo(sesion).get("reportes", {})
+
+
+def leer_config(sesion=None) -> dict:
+    try:
+        return _leer_todo(sesion).get("config", {})
+    except Exception:
+        return {}
+
+
+def _guardar(sesion, carpeta: str, todo: dict) -> None:
+    from tcf10 import cortes
+    todo["actualizado"] = pd.Timestamp.now(tz=cortes.TZ).strftime("%Y-%m-%d %H:%M")
+    cuerpo = json.dumps(todo, ensure_ascii=False, default=str).encode("utf-8")
+    fid = _buscar(sesion, carpeta)
+    subir = "https://www.googleapis.com/upload/drive/v3/files"
+    if fid:
+        cortes._ok(sesion.patch(f"{subir}/{fid}", params={"uploadType": "media", "supportsAllDrives": "true"},
+                                data=cuerpo, headers={"Content-Type": "application/json"}, timeout=60))
+    else:
+        meta = {"name": ARCHIVO, "parents": [carpeta], "mimeType": "application/json",
+                "appProperties": {"tcf10_tipo": MARCA},
+                "description": "Validación y ajustes de los reportes de formación para ATENEA (lo lee la app TCF10)."}
+        limite = "tcf10validacion"
+        cuerpo_mp = (f"--{limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(meta)}\r\n"
+                     f"--{limite}\r\nContent-Type: application/json\r\n\r\n").encode("utf-8") + cuerpo + \
+            f"\r\n--{limite}--".encode("utf-8")
+        cortes._ok(sesion.post(subir, params={"uploadType": "multipart", "supportsAllDrives": "true"},
+                               data=cuerpo_mp, headers={"Content-Type": f"multipart/related; boundary={limite}"},
+                               timeout=60))
+
+
+def guardar_config(cambios: dict, sesion=None) -> None:
+    from tcf10 import cortes
+    carpeta = cortes.carpeta_cortes()
+    if not carpeta:
+        raise RuntimeError("Falta DB_FORMACION_CARPETA_CORTES: no hay dónde guardar el ajuste.")
+    sesion = sesion or cortes.conexiones()[1]
+    todo = _leer_todo(sesion)
+    todo["config"] = {**todo.get("config", {}), **cambios}
+    _guardar(sesion, carpeta, todo)
 
 
 def registrar(entradas: list[dict], sesion=None, log=print) -> None:
@@ -179,27 +223,12 @@ def registrar(entradas: list[dict], sesion=None, log=print) -> None:
             log("  AVISO sin DB_FORMACION_CARPETA_CORTES no se guarda la validación (el banner no la verá).")
             return
         sesion = sesion or cortes.conexiones()[1]
-        actual = leer(sesion)
+        todo = _leer_todo(sesion)
+        actual = todo.get("reportes", {})
         for e in entradas:
             actual[e["clave"]] = e
-        cuerpo = json.dumps({"actualizado": pd.Timestamp.now(tz=cortes.TZ).strftime("%Y-%m-%d %H:%M"),
-                             "reportes": actual}, ensure_ascii=False, default=str).encode("utf-8")
-        fid = _buscar(sesion, carpeta)
-        subir = "https://www.googleapis.com/upload/drive/v3/files"
-        if fid:
-            cortes._ok(sesion.patch(f"{subir}/{fid}", params={"uploadType": "media", "supportsAllDrives": "true"},
-                                    data=cuerpo, headers={"Content-Type": "application/json"}, timeout=60))
-        else:
-            meta = {"name": ARCHIVO, "parents": [carpeta], "mimeType": "application/json",
-                    "appProperties": {"tcf10_tipo": MARCA},
-                    "description": "Validación de los reportes de formación para ATENEA (lo lee la app TCF10)."}
-            limite = "tcf10validacion"
-            cuerpo_mp = (f"--{limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(meta)}\r\n"
-                         f"--{limite}\r\nContent-Type: application/json\r\n\r\n").encode("utf-8") + cuerpo + \
-                f"\r\n--{limite}--".encode("utf-8")
-            cortes._ok(sesion.post(subir, params={"uploadType": "multipart", "supportsAllDrives": "true"},
-                                   data=cuerpo_mp, headers={"Content-Type": f"multipart/related; boundary={limite}"},
-                                   timeout=60))
+        todo["reportes"] = actual
+        _guardar(sesion, carpeta, todo)
     except Exception as e:
         log(f"  AVISO no se pudo guardar la validación: {type(e).__name__}: {str(e)[:200]}")
 

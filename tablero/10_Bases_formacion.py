@@ -80,11 +80,49 @@ except ajustes.FaltaAjuste:
     st.stop()
 st.caption("Archivos: " + " · ".join(f"[{i[:8]}…](https://docs.google.com/spreadsheets/d/{i}/edit)" for i in ids))
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _decimales_guardados() -> int:
+    return db_formacion.decimales_icp()
+
+
+def _guardar_decimales() -> None:
+    try:
+        validacion.guardar_config({"icp_decimales": int(st.session_state["icp_decimales"])})
+        _decimales_guardados.clear()
+        st.session_state["icp_dec_msg"] = ("ok", "Guardado: las corridas automáticas también lo usarán.")
+    except Exception as e:
+        st.session_state["icp_dec_msg"] = ("error", f"Se usará solo en esta sesión; no se pudo guardar: "
+                                                    f"{type(e).__name__}: {str(e)[:150]}")
+
+
+def _ejemplo_icp(n: int) -> str:
+    return f"{0.81234567 * 100:.{n}f} %".replace(".", ",")
+
+
+if "icp_decimales" not in st.session_state:
+    st.session_state["icp_decimales"] = _decimales_guardados()
+c_dec, c_ej = st.columns([1, 2])
+with c_dec:
+    st.selectbox("Decimales del ICP (%) en los reportes", db_formacion.OPCIONES_DECIMALES, key="icp_decimales",
+                 format_func=lambda n: f"{n} decimal{'es' if n != 1 else ''} · {_ejemplo_icp(n)}",
+                 on_change=_guardar_decimales,
+                 help="Se aplica al actualizar las bases y al generar o rehacer cortes. Queda guardado en la "
+                      "carpeta de cortes, así que también lo usan las corridas automáticas (7:05 a. m. y 11:59 p. m.).")
+DECIMALES = int(st.session_state["icp_decimales"])
+with c_ej:
+    st.caption(f"Así sale el ICP en la columna **ICP** de Seg.Formación: **{_ejemplo_icp(DECIMALES)}**. Los cortes ya "
+               "generados no cambian solos: usa *Rehacer este corte* para los que necesites con el nuevo formato.")
+    msg = st.session_state.pop("icp_dec_msg", None)
+    if msg:
+        (st.success if msg[0] == "ok" else st.warning)(msg[1], icon=":material/save:" if msg[0] == "ok"
+                                                       else ":material/warning:")
+
 if st.button("Actualizar bases de formación ahora", type="primary", icon=":material/sync:"):
     mensajes = []
     with st.status("Actualizando…", expanded=True) as estado:
         try:
-            resultados = db_formacion.actualizar_todo(log=lambda m: (mensajes.append(m), st.write(m)))
+            resultados = db_formacion.actualizar_todo(log=lambda m: (mensajes.append(m), st.write(m)),
+                                                      decimales=DECIMALES)
         except Exception as e:
             resultados = [{"archivo": "Datos del tablero", "error": f"{type(e).__name__}: {e}"}]
         errores = [r for r in resultados if "error" in r]
@@ -229,7 +267,7 @@ with izq:
     if st.button("Generar cortes faltantes", type="primary", icon=":material/history:", disabled=not faltan):
         with st.status("Generando cortes…", expanded=True) as estado_ui:
             try:
-                res = cortes.generar(log=st.write, tipos=tipo_gen, maximo=int(tope))
+                res = cortes.generar(log=st.write, tipos=tipo_gen, maximo=int(tope), decimales=DECIMALES)
             except Exception as e:
                 res = [{"archivo": "Cortes", "corte": "", "error": f"{type(e).__name__}: {e}"}]
             err = [r for r in res if "error" in r]
@@ -246,7 +284,8 @@ with der:
             sid, per, f = opciones[elegido]
             with st.status("Rehaciendo…", expanded=True):
                 try:
-                    res = cortes.generar(fecha=f, forzar=True, solo=[sid], tipos=per, log=st.write)
+                    res = cortes.generar(fecha=f, forzar=True, solo=[sid], tipos=per, log=st.write,
+                                         decimales=DECIMALES)
                 except Exception as e:
                     res = [{"archivo": elegido, "corte": "", "error": f"{type(e).__name__}: {e}"}]
             _mostrar(res)

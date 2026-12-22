@@ -104,3 +104,31 @@ def test_alerta_de_copia_reemplazada_se_ignora():
     vieja = {"id": "VIEJA", "appProperties": {"tcf10_version": "otra"}}
     assert V.vigente(e, {("S", "diario", "2026-12-20"): vieja}) == "version_anterior"
     assert V.vigente({"tipo": "Base"}, {}) == "vigente"
+
+
+def test_config_se_guarda_sin_borrar_el_registro(monkeypatch):
+    import json
+    from tcf10 import cortes
+    almacen = {"json": json.dumps({"reportes": {"k": {"total": 1}}}), "id": "f1"}
+
+    class R:
+        def __init__(self, texto="", code=200):
+            self.text, self.status_code = texto, code
+
+        def json(self):
+            return json.loads(self.text) if self.text else {}
+
+    class Sesion:
+        def get(self, url, params=None, timeout=None):
+            return R(almacen["json"])
+
+        def patch(self, url, params=None, data=None, headers=None, timeout=None):
+            almacen["json"] = data.decode("utf-8")
+            return R("{}")
+
+    monkeypatch.setattr(cortes, "carpeta_cortes", lambda: "carpeta")
+    monkeypatch.setattr(cortes, "_listar", lambda s, q, c: [{"id": "f1"}])
+    V.guardar_config({"icp_decimales": 2}, sesion=Sesion())
+    assert V.leer_config(Sesion()) == {"icp_decimales": 2} and V.leer(Sesion()) == {"k": {"total": 1}}
+    V.registrar([V.entrada("Base", "s", "x", [])], sesion=Sesion(), log=lambda *_: None)
+    assert V.leer_config(Sesion()) == {"icp_decimales": 2}
