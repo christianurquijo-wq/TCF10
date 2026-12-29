@@ -3,6 +3,7 @@ import plotly.express as px
 import streamlit as st
 
 from tcf10 import config as C
+from tcf10 import data
 from tcf10 import metrics as M
 from tcf10 import ui
 from vista_atenea import comun, estilo
@@ -63,6 +64,15 @@ with pestanas[3]:
     estilo.seccion("Metas del contrato")
     st.caption("Se calculan sobre toda la base, sin filtros. Los índices se liquidan al cierre de las cohortes.")
     pagos = {p["clave"]: p for p in M.pagos(completo)}
+    # Consolidado manual del operador. No alimenta el cálculo contractual de PILA.
+    corte_talleres = pd.Timestamp("2026-12-29")
+    mostrar_talleres = comun.hoy() >= corte_talleres and not data.modo_demo()
+    poblacion = 2907
+    minimo = poblacion * 151 // 1000 + 1  # Estrictamente superior al 15,1 %.
+    talleres = [
+        ("Entrenamiento en pruebas de selección", 625),
+        ("Enrutamiento a plataformas de empleo", 533),
+    ]
     cols = estilo.fila(4, "metas")
     fichas = [
         ("Enrolamiento", pagos["enrolamiento"], "Formalizados ÷ cupos contratados"),
@@ -73,6 +83,12 @@ with pestanas[3]:
     for col, (nombre, p, formula) in zip(cols, fichas):
         color = ui.COLOR_ESTADO.get(p["estado"], ui.GRIS)
         with col:
+            if p["clave"] == "tml" and mostrar_talleres and p["alcanzado_pct"] is None:
+                cumplidas = sum(n >= minimo for _, n in talleres)
+                estilo.meta(nombre, f"{cumplidas} de {len(talleres)}",
+                            "actividades superaron la meta de participación",
+                            "PILA pendiente", cumplidas / len(talleres), None)
+                continue
             if p["clave"] == "culminacion":
                 valor, sub = ui.num(p["culminados"]), f"personas culminaron · {formula}"
                 extra = ui.barra(p["culminados"] / C.CUPOS_CONTRATADOS, None, color)
@@ -82,6 +98,20 @@ with pestanas[3]:
                 extra = ui.barra(p["actual"], p["meta"], color)
             avance = (p["culminados"] / C.CUPOS_CONTRATADOS) if p["clave"] == "culminacion" else p["actual"]
             estilo.meta(nombre, valor, sub, p["estado"], avance, p["meta"])
+    if mostrar_talleres:
+        estilo.seccion("Tránsito laboral · Participación en capacitaciones")
+        st.caption(f"Consolidado del operador al {corte_talleres:%d/%m/%Y} · "
+                   f"Meta por actividad: más del 15,1 % de {ui.num(poblacion)} personas "
+                   f"(mínimo {ui.num(minimo)} participantes).")
+        for col, (actividad, asistentes) in zip(estilo.fila(2, "talleres"), talleres):
+            with col:
+                tasa = asistentes / poblacion
+                estilo.meta(actividad, ui.pct(tasa, 1),
+                            f"{ui.num(asistentes)} participantes en 2 capacitaciones",
+                            "Meta superada" if asistentes >= minimo else "En curso", tasa, 0.151)
+        st.caption("Cada resultado agrupa dos capacitaciones. La participación se mide por separado "
+                   f"del empleo formal en PILA a tres meses (meta del {ui.pct(pagos['tml']['meta'])} "
+                   "para la población elegible de convocatoria abierta).")
 with pestanas[4]:
     estilo.seccion("Participantes por cohorte y estado")
     dist = df.groupby(["cohorte", "estado_atenea"]).size().rename("personas").reset_index()
